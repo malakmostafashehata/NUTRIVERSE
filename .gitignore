@@ -38,6 +38,8 @@ app.*.symbols
 
 # Obfuscation related
 app.*.map.json
+serviceAccountKey.json
+node_modules/
 
 # Android Studio will place build artifacts here
 /android/app/debug
