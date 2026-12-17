@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
 class AppTextStyles {
-  // Headings
+  // ==========================================
+  // HEADINGS
+  // ==========================================
+
   static const TextStyle headingLarge = TextStyle(
     fontFamily: 'Poppins',
     fontSize: 28,
@@ -25,7 +28,10 @@ class AppTextStyles {
     color: AppColors.darkText,
   );
 
-  // Body Text
+  // ==========================================
+  // BODY
+  // ==========================================
+
   static const TextStyle bodyLarge = TextStyle(
     fontFamily: 'Inter',
     fontSize: 16,
@@ -47,15 +53,21 @@ class AppTextStyles {
     color: AppColors.darkText,
   );
 
-  // Buttons
+  // ==========================================
+  // BUTTONS
+  // ==========================================
+
   static const TextStyle button = TextStyle(
     fontFamily: 'Poppins',
     fontSize: 14,
     fontWeight: FontWeight.w600,
-    color: Colors.white,
+    color: AppColors.white,
   );
 
-  // Product Prices
+  // ==========================================
+  // PRODUCT PRICES
+  // ==========================================
+
   static const TextStyle price = TextStyle(
     fontFamily: 'Poppins',
     fontSize: 18,
@@ -63,7 +75,10 @@ class AppTextStyles {
     color: AppColors.forest,
   );
 
-  // Labels
+  // ==========================================
+  // LABELS
+  // ==========================================
+
   static const TextStyle label = TextStyle(
     fontFamily: 'Inter',
     fontSize: 12,
