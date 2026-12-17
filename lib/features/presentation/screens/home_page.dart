@@ -6,8 +6,6 @@ import 'package:nutriverse/state/cart_store.dart';
 import 'package:nutriverse/state/shell.dart';
 import 'package:nutriverse/core/theme/app_theme.dart';
 
-/// NutriVerse home: greeting, search, categories, high-protein picks and the
-/// full menu. Uses the existing Citrus theme, cart store and products.
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -252,7 +250,6 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
 
-      // The cart summary stays above the navigation bar.
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -287,8 +284,6 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
-
-  // ------------------------------------------------------------- sections
 
   Widget _hero() {
     return Container(
@@ -428,8 +423,6 @@ class _HomePageState extends State<HomePage> {
       ],
     );
   }
-
-  // ---------------------------------------------------------------- cards
 
   Widget _image(String url, double w, double h, {double radius = 20}) =>
       ClipRRect(
