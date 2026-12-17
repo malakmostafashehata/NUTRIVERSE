@@ -1,190 +1,66 @@
 import 'package:flutter/material.dart';
 
-import 'app_colors.dart';
+class Citrus {
+  static const bloodOrange = Color(0xFFFF4A01);
+  static const tangerine = Color(0xFFFF8B00);
+  static const leaf = Color(0xFF396C03);
+  static const lime = Color(0xFFD8D92E);
+  static const lemon = Color(0xFFFFD900);
+  static const deepLeaf = Color(0xFF173319);
+  static const ink = Color(0xFF14220C);
+}
 
-class AppTheme {
-  static ThemeData get lightTheme {
-    return ThemeData(
-      useMaterial3: true,
-
-      // ==========================================
-      // GENERAL
-      // ==========================================
-
-      scaffoldBackgroundColor: AppColors.cream,
-
-      primaryColor: AppColors.forest,
-
-      colorScheme: const ColorScheme(
-        brightness: Brightness.light,
-
-        primary: AppColors.forest,
-        onPrimary: AppColors.white,
-
-        secondary: AppColors.peach,
-        onSecondary: AppColors.white,
-
-        error: AppColors.orange,
-        onError: AppColors.white,
-
-        surface: AppColors.white,
-        onSurface: AppColors.darkText,
-      ),
-
-      // ==========================================
-      // TYPOGRAPHY
-      // ==========================================
-
-      fontFamily: 'Inter',
-
-      // ==========================================
-      // APP BAR
-      // ==========================================
-
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.cream,
-        foregroundColor: AppColors.darkText,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-      ),
-
-      // ==========================================
-      // ELEVATED BUTTONS
-      // ==========================================
-
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.forest,
-          foregroundColor: AppColors.white,
-
-          minimumSize: const Size(0, 50),
-
-          padding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 14,
-          ),
-
-          elevation: 0,
-
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      ),
-
-      // ==========================================
-      // OUTLINED BUTTONS
-      // ==========================================
-
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.forest,
-
-          side: const BorderSide(
-            color: AppColors.forest,
-            width: 1.5,
-          ),
-
-          minimumSize: const Size(0, 50),
-
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      ),
-
-      // ==========================================
-      // TEXT BUTTONS
-      // ==========================================
-
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: AppColors.forest,
-        ),
-      ),
-
-      // ==========================================
-      // CARDS
-      // ==========================================
-
-      cardTheme: CardThemeData(
-        color: AppColors.white,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(
-            color: AppColors.border,
-          ),
-        ),
-      ),
-
-      // ==========================================
-      // INPUT FIELDS
-      // ==========================================
-
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: AppColors.white,
-
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 15,
-        ),
-
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(
-            color: AppColors.border,
-          ),
-        ),
-
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(
-            color: AppColors.border,
-          ),
-        ),
-
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(
-            color: AppColors.forest,
-            width: 2,
-          ),
-        ),
-
-        hintStyle: const TextStyle(
-          color: AppColors.secondaryText,
-        ),
-      ),
-
-      // ==========================================
-      // DIVIDERS
-      // ==========================================
-
-      dividerTheme: const DividerThemeData(
-        color: AppColors.border,
-        thickness: 1,
-      ),
-
-      // ==========================================
-      // PROGRESS INDICATORS
-      // ==========================================
-
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.forest,
-      ),
-
-      // ==========================================
-      // ICONS
-      // ==========================================
-
-      iconTheme: const IconThemeData(
-        color: AppColors.forest,
-      ),
-    );
-  }
+ThemeData buildTheme(Brightness b) {
+  final dark = b == Brightness.dark;
+  final bg = dark ? const Color(0xFF09130A) : const Color(0xFFF5F7EE);
+  final card = dark ? const Color(0xFF122214) : Colors.white;
+  final soft = dark ? const Color(0xFF1C301D) : const Color(0xFFECF1DC);
+  final line = dark ? const Color(0xFF263D27) : const Color(0xFFE2E8D0);
+  final scheme = ColorScheme.fromSeed(seedColor: Citrus.leaf, brightness: b).copyWith(
+    primary: dark ? Citrus.lime : Citrus.leaf,
+    onPrimary: dark ? Citrus.ink : Colors.white,
+    secondary: Citrus.tangerine,
+    surface: card,
+    surfaceContainerHighest: soft,
+    outlineVariant: line,
+  );
+  RoundedRectangleBorder round(double r, [BorderSide side = BorderSide.none]) =>
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(r), side: side);
+  OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: c, width: w));
+  const label = TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5);
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: bg,
+    appBarTheme: AppBarTheme(
+      backgroundColor: bg,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      titleTextStyle: TextStyle(color: scheme.onSurface, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -0.5),
+    ),
+    cardTheme: CardThemeData(color: card, elevation: 0, shape: round(24, BorderSide(color: line))),
+    filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+            backgroundColor: Citrus.tangerine, foregroundColor: Citrus.ink, minimumSize: const Size(64, 50), textStyle: label, shape: round(16))),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50), textStyle: label, side: BorderSide(color: line), shape: round(16))),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(textStyle: label)),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: soft,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: field(line),
+      enabledBorder: field(line),
+      focusedBorder: field(scheme.primary, 2),
+    ),
+    chipTheme: ChipThemeData(backgroundColor: card, side: BorderSide(color: line), shape: const StadiumBorder()),
+    navigationBarTheme: NavigationBarThemeData(
+        height: 68, backgroundColor: card, elevation: 0, indicatorColor: scheme.primary.withAlpha(45)),
+    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: round(16)),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: card, showDragHandle: false, shape: round(28)),
+    dialogTheme: DialogThemeData(backgroundColor: card, shape: round(28)),
+    dividerTheme: DividerThemeData(color: line),
+  );
 }

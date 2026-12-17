@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -5,7 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../authentication/data/services/auth_service.dart';
 import 'register_screen.dart';
-import 'community_screen.dart';
+import 'home_page.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -39,7 +40,10 @@ class _LoginScreenState extends State<LoginScreen>
       duration: const Duration(milliseconds: 1000),
     );
 
-    _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
+    _fadeAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeIn,
+    );
 
     _controller.forward();
   }
@@ -88,7 +92,7 @@ class _LoginScreenState extends State<LoginScreen>
     return null;
   }
 
-  // Login with Firebase and navigate to Community
+  // Login with Firebase and navigate to HomePage
   Future<void> _login() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
@@ -100,14 +104,19 @@ class _LoginScreenState extends State<LoginScreen>
     });
 
     try {
-      await _authService.loginUser(email: email, password: password);
+      await _authService.loginUser(
+        email: email,
+        password: password,
+      );
 
       if (!mounted) return;
 
-      // Navigate to Community after successful login
+      // Navigate to HomePage after successful login
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => const CommunityScreen()),
+        MaterialPageRoute(
+          builder: (context) => const HomePage(),
+        ),
       );
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
@@ -141,7 +150,9 @@ class _LoginScreenState extends State<LoginScreen>
     } on FirebaseException catch (e) {
       if (!mounted) return;
 
-      _showMessage('Login succeeded, but saving user data failed: ${e.code}');
+      _showMessage(
+        'Login succeeded, but saving user data failed: ${e.code}',
+      );
     } catch (e) {
       if (!mounted) return;
 
@@ -171,7 +182,9 @@ class _LoginScreenState extends State<LoginScreen>
     });
 
     try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      await FirebaseAuth.instance.sendPasswordResetEmail(
+        email: email,
+      );
 
       if (!mounted) return;
 
@@ -226,10 +239,15 @@ class _LoginScreenState extends State<LoginScreen>
         fit: StackFit.expand,
         children: [
           // Background Image
-          Image.asset('assets/images/logo.jpeg', fit: BoxFit.cover),
+          Image.asset(
+            'assets/images/logo.jpeg',
+            fit: BoxFit.cover,
+          ),
 
           // Dark Overlay
-          Container(color: Colors.black.withValues(alpha: 0.20)),
+          Container(
+            color: Colors.black.withValues(alpha: 0.20),
+          ),
 
           SafeArea(
             child: FadeTransition(
@@ -251,7 +269,9 @@ class _LoginScreenState extends State<LoginScreen>
                           // Title
                           Text(
                             'Welcome Back!',
-                            style: Theme.of(context).textTheme.headlineMedium
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
                                 ?.copyWith(
                                   fontSize: 30,
                                   fontWeight: FontWeight.bold,
@@ -263,8 +283,12 @@ class _LoginScreenState extends State<LoginScreen>
 
                           Text(
                             'Login to continue your healthy journey.',
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: AppColors.darkText),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: AppColors.darkText,
+                                ),
                           ),
 
                           const SizedBox(height: 30),
@@ -272,7 +296,9 @@ class _LoginScreenState extends State<LoginScreen>
                           // Email Label
                           Text(
                             'Email Address',
-                            style: Theme.of(context).textTheme.bodyMedium
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
                                 ?.copyWith(
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.darkText,
@@ -291,7 +317,9 @@ class _LoginScreenState extends State<LoginScreen>
                                 AutovalidateMode.onUserInteraction,
                             decoration: InputDecoration(
                               hintText: 'Enter your email',
-                              prefixIcon: const Icon(Icons.email_outlined),
+                              prefixIcon: const Icon(
+                                Icons.email_outlined,
+                              ),
                               filled: true,
                               fillColor: Colors.white,
                               border: OutlineInputBorder(
@@ -306,7 +334,9 @@ class _LoginScreenState extends State<LoginScreen>
                           // Password Label
                           Text(
                             'Password',
-                            style: Theme.of(context).textTheme.bodyMedium
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
                                 ?.copyWith(
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.darkText,
@@ -330,7 +360,9 @@ class _LoginScreenState extends State<LoginScreen>
                             },
                             decoration: InputDecoration(
                               hintText: 'Enter your password',
-                              prefixIcon: const Icon(Icons.lock_outline),
+                              prefixIcon: const Icon(
+                                Icons.lock_outline,
+                              ),
                               suffixIcon: IconButton(
                                 icon: Icon(
                                   _obscurePassword
@@ -339,7 +371,8 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                                 onPressed: () {
                                   setState(() {
-                                    _obscurePassword = !_obscurePassword;
+                                    _obscurePassword =
+                                        !_obscurePassword;
                                   });
                                 },
                               ),
@@ -422,7 +455,8 @@ class _LoginScreenState extends State<LoginScreen>
                           Center(
                             child: Wrap(
                               alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
+                              crossAxisAlignment:
+                                  WrapCrossAlignment.center,
                               children: [
                                 const Text("Don't have an account? "),
                                 TextButton(
