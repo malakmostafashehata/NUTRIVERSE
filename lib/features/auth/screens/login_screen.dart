@@ -68,9 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
     await showDialog<void>(
       context: context,
       builder: (_) => _ForgotPasswordDialog(
-        initialEmail: Validators.email(_email.text) == null
-            ? _email.text.trim()
-            : '',
+        initialEmail: Validators.email(_email.text) == null ? _email.text.trim() : '',
       ),
     );
   }
@@ -88,10 +86,8 @@ class _LoginScreenState extends State<LoginScreen> {
             onPressed: _loading
                 ? null
                 : () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const RegisterScreen(),
+                      MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
                     ),
-                  ),
             child: const Text('Create account'),
           ),
         ],
@@ -138,11 +134,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ErrorBanner(_error!),
                   const SizedBox(height: 14),
                 ],
-                LoadingButton(
-                  label: 'Log in',
-                  loading: _loading,
-                  onPressed: _submit,
-                ),
+                LoadingButton(label: 'Log in', loading: _loading, onPressed: _submit),
               ],
             ),
           ),
@@ -162,9 +154,8 @@ class _ForgotPasswordDialog extends StatefulWidget {
 
 class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _email = TextEditingController(
-    text: widget.initialEmail,
-  );
+  late final TextEditingController _email =
+      TextEditingController(text: widget.initialEmail);
 
   bool _loading = false;
   bool _sent = false;

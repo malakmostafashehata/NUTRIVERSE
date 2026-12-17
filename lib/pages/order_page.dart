@@ -6,7 +6,7 @@ import '../data/products.dart';
 import '../state/cart_store.dart';
 import '../state/order_store.dart';
 import '../state/shell.dart';
-import '../theme/app_theme.dart';
+import '../core/theme/app_theme.dart';
 import 'location_picker_page.dart';
 
 const double _deliveryFee = 30;
@@ -349,7 +349,7 @@ class _OrderPageState extends State<OrderPage> {
         ),
         const SizedBox(height: 8),
         Row(children: [
-          TextButton.icon(onPressed: () => tabIndex.value = 0, icon: const Icon(Icons.add), label: const Text('Add more')),
+          TextButton.icon(onPressed: () => tabIndex.value = 1, icon: const Icon(Icons.add), label: const Text('Add more')),
           const Spacer(),
           TextButton.icon(onPressed: _clearCart, icon: const Icon(Icons.delete_sweep_outlined), label: const Text('Clear cart')),
         ]),
@@ -585,7 +585,7 @@ class _OrderPageState extends State<OrderPage> {
           const SizedBox(height: 8),
           const Text('Add a meal from your profile to start an order.', textAlign: TextAlign.center),
           const SizedBox(height: 20),
-          FilledButton(onPressed: () => tabIndex.value = 0, child: const Text('Go to profile')),
+          FilledButton(onPressed: () => tabIndex.value = 1, child: const Text('Go to profile')),
         ]),
       );
 

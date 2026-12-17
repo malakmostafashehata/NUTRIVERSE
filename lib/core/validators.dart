@@ -22,10 +22,7 @@ class Validators {
   }
 
   // ------------------------------------------------------------ full name
-  static final RegExp _name = RegExp(
-    r"^[\p{L}][\p{L}\p{M} '.-]*$",
-    unicode: true,
-  );
+  static final RegExp _name = RegExp(r"^[\p{L}][\p{L}\p{M} '.-]*$", unicode: true);
 
   static String? fullName(String? value) {
     final v = (value ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -77,11 +74,11 @@ class Validators {
 
   /// Live checklist shown under the register password field.
   static List<({String label, bool met})> passwordRules(String p) => [
-    (label: 'At least $passwordMin characters', met: p.length >= passwordMin),
-    (label: 'One uppercase letter (A-Z)', met: RegExp(r'[A-Z]').hasMatch(p)),
-    (label: 'One lowercase letter (a-z)', met: RegExp(r'[a-z]').hasMatch(p)),
-    (label: 'One number (0-9)', met: RegExp(r'\d').hasMatch(p)),
-  ];
+        (label: 'At least $passwordMin characters', met: p.length >= passwordMin),
+        (label: 'One uppercase letter (A-Z)', met: RegExp(r'[A-Z]').hasMatch(p)),
+        (label: 'One lowercase letter (a-z)', met: RegExp(r'[a-z]').hasMatch(p)),
+        (label: 'One number (0-9)', met: RegExp(r'\d').hasMatch(p)),
+      ];
 
   /// Strong-password rules, used when creating an account.
   static String? newPassword(String? value) {
@@ -94,10 +91,8 @@ class Validators {
     if (p.length < passwordMin) {
       return 'Password must be at least $passwordMin characters';
     }
-    if (!RegExp(r'[A-Z]').hasMatch(p))
-      return 'Add at least one uppercase letter';
-    if (!RegExp(r'[a-z]').hasMatch(p))
-      return 'Add at least one lowercase letter';
+    if (!RegExp(r'[A-Z]').hasMatch(p)) return 'Add at least one uppercase letter';
+    if (!RegExp(r'[a-z]').hasMatch(p)) return 'Add at least one lowercase letter';
     if (!RegExp(r'\d').hasMatch(p)) return 'Add at least one number';
     return null;
   }

@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'package:nutriverse/core/theme/app_theme.dart';
 import 'package:nutriverse/features/auth/screens/login_screen.dart';
-import 'package:nutriverse/features/presentation/screens/home_page.dart';
+import 'package:nutriverse/features/presentation/screens/main_shell.dart';
 import 'package:nutriverse/services/auth_service.dart';
 
 /// Splash: a plain brand-colour screen with the NUTRIVERSE wordmark.
@@ -34,7 +34,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 450),
         pageBuilder: (_, _, _) =>
-            user == null ? const LoginScreen() : const HomePage(),
+            user == null ? const LoginScreen() : const MainShell(),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),

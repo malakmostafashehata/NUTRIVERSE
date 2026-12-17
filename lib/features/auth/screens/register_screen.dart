@@ -162,9 +162,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   controller: _confirm,
                   focusNode: _confirmFocus,
                   label: 'Confirm password',
-                  validator: _v(
-                    Validators.confirmPassword(() => _password.text),
-                  ),
+                  validator: _v(Validators.confirmPassword(() => _password.text)),
                   textInputAction: TextInputAction.done,
                   autofillHints: const [AutofillHints.newPassword],
                   onSubmitted: (_) => _submit(),

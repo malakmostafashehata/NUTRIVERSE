@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/products.dart';
 import '../state/cart_store.dart';
-import '../theme/app_theme.dart';
+import '../core/theme/app_theme.dart';
 import '../state/shell.dart';
 
 class CartPage extends StatelessWidget {
@@ -155,7 +155,7 @@ class CartPage extends StatelessWidget {
       );
 
   void _checkout(BuildContext context) {
-    tabIndex.value = 2;
+    tabIndex.value = 4;
     Navigator.of(context).pop();
   }
 }

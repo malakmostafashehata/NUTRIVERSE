@@ -55,36 +55,7 @@ class _HomePageState extends State<HomePage> {
     }).toList();
   }
 
-  void _showComingSoon(String pageName) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('$pageName page coming soon!'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-  }
-
-  void _handleNavigation(int index) {
-    switch (index) {
-      case 0:
-        tabIndex.value = 0;
-        break;
-      case 1:
-        _showComingSoon('Profile');
-        break;
-      case 2:
-        _showComingSoon('Diet Coach');
-        break;
-      case 3:
-        _showComingSoon('Community');
-        break;
-      case 4:
-        _showComingSoon('Cart');
-        break;
-    }
-  }
+  void _handleNavigation(int index) => tabIndex.value = index;
 
   void _add(Product p) {
     final ok = cart.add(p);
@@ -311,39 +282,6 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                   ),
-          ),
-
-          // Temporary navigation buttons.
-          NavigationBar(
-            selectedIndex: 0,
-            onDestinationSelected: _handleNavigation,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Home',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person),
-                label: 'Profile',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.chat_bubble_outline),
-                selectedIcon: Icon(Icons.chat_bubble),
-                label: 'Chat',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.people_outline),
-                selectedIcon: Icon(Icons.people),
-                label: 'Community',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.shopping_bag_outlined),
-                selectedIcon: Icon(Icons.shopping_bag),
-                label: 'Cart',
-              ),
-            ],
           ),
         ],
       ),

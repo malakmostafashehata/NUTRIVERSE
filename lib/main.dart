@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'firebase_options.dart';
+import 'state/shell.dart';
 import 'core/theme/app_theme.dart';
 import 'features/presentation/screens/welcome_screen.dart';
 
@@ -21,15 +22,18 @@ class NutriverseApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appThemeMode,
+      builder: (context, mode, _) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'NUTRIVERSE',
 
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      themeMode: ThemeMode.system,
+      themeMode: mode,
 
       home: const WelcomeScreen(),
+    ),
     );
   }
 }

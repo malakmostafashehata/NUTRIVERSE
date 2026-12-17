@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 
 import 'package:nutriverse/core/theme/app_theme.dart';
 import 'package:nutriverse/core/validators.dart';
-import 'package:nutriverse/features/presentation/screens/home_page.dart';
+import 'package:nutriverse/features/presentation/screens/main_shell.dart';
 
 /// Replaces the whole navigation stack with the home page, so the back
 /// button never returns to login / register after a successful sign-in.
 void goToHome(BuildContext context) {
   Navigator.of(context).pushAndRemoveUntil(
-    MaterialPageRoute<void>(builder: (_) => const HomePage()),
+    MaterialPageRoute<void>(builder: (_) => const MainShell()),
     (_) => false,
   );
 }
@@ -196,9 +196,7 @@ class _PasswordFieldState extends State<PasswordField> {
         prefixIcon: const Icon(Icons.lock_outline),
         suffixIcon: IconButton(
           tooltip: _hidden ? 'Show password' : 'Hide password',
-          icon: Icon(
-            _hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-          ),
+          icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
           onPressed: () => setState(() => _hidden = !_hidden),
         ),
       ),

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/products.dart';
 import '../models/models.dart';
 import '../state/cart_store.dart';
-import '../theme/app_theme.dart';
+import '../core/theme/app_theme.dart';
 import '../state/shell.dart';
 import 'cart_page.dart';
 

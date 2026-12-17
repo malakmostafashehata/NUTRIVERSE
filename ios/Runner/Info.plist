@@ -66,5 +66,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Used to record your question to the diet coach.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Used to turn your recording into text.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Used to set your delivery location.</string>
 </dict>
 </plist>
