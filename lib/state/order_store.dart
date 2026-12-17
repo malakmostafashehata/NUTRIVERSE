@@ -66,6 +66,11 @@ class OrderStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clear() {
+    orders.clear();
+    notifyListeners();
+  }
+
   void restore(int index, OrderRecord o) {
     orders.insert(index.clamp(0, orders.length), o);
     notifyListeners();

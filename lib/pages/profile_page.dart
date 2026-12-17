@@ -1,10 +1,18 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../core/validators.dart';
 import '../data/products.dart';
+import '../features/auth/screens/login_screen.dart';
 import '../models/models.dart';
+import '../services/auth_service.dart';
+import '../services/profile_service.dart';
 import '../state/cart_store.dart';
+import '../state/order_store.dart';
 import '../core/theme/app_theme.dart';
 import '../state/shell.dart';
 import 'cart_page.dart';
@@ -40,11 +48,15 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
 
   int _activeSectionIdx = 0;
 
-  // --- 1 & 2. User Profile & Personal Data State ---
-  String _fullName = 'Sarah Mansour';
-  final String _email = 'sarah.mansour@nutriverse.app';
-  final String _memberSince = 'March 2024';
-  final int _streakDays = 14;
+  // --- Loading ---
+  bool _loading = true;
+  String? _loadError;
+
+  // --- 1 & 2. User Profile & Personal Data State (loaded from the database) ---
+  String _fullName = '';
+  String _email = '';
+  String _phone = '';
+  DateTime? _memberSince;
   int _avatarColorIdx = 0;
   final List<Color> _avatarColors = const [
     Color(0xFF396C03),
@@ -53,133 +65,71 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     Color(0xFFFFD900),
   ];
 
-  String _gender = 'Female';
-  int _age = 29;
-  double _heightCm = 166;
+  String? _gender;
+  int? _age;
+  double? _heightCm;
   bool _useMetricHeight = true;
-  double _weightKg = 68.4;
-  double _goalWeightKg = 62.0;
+  double? _weightKg;
+  double? _goalWeightKg;
   bool _useMetricWeight = true;
-  String _primaryGoal = 'Lose weight';
+  String _primaryGoal = 'Maintain';
   String _activityLevel = 'Moderate';
   double _weeklyBudget = 1500;
   String _dietaryPref = 'Standard';
-  final List<String> _allergies = ['Peanuts', 'Shellfish'];
+  final List<String> _allergies = [];
 
-  final List<WeightEntry> _weightHistory = [
-    WeightEntry('Oct 12', 71.2),
-    WeightEntry('Oct 20', 70.5),
-    WeightEntry('Oct 29', 69.8),
-    WeightEntry('Nov 06', 69.1),
-    WeightEntry('Nov 15', 68.7),
-    WeightEntry('Nov 23', 68.4),
-  ];
-
-  final List<BodyMeasurement> _measurements = [
-    BodyMeasurement('Nov 20', 76, 92, 99, 26.5),
-    BodyMeasurement('Oct 20', 78, 93, 101, 27.8),
-  ];
+  final List<WeightEntry> _weightHistory = [];
+  final List<BodyMeasurement> _measurements = [];
 
   // --- 3. Health Conditions & Indicators State ---
-  final List<HealthCondition> _conditions = [
-    HealthCondition(
-      name: 'Hypertension',
-      since: '2023',
-      notes: 'Mild, managed with diet & morning walk',
-      nutritionTip: 'Low sodium (<1,500mg/day) & potassium-rich foods prioritized.',
-    ),
-  ];
+  final List<HealthCondition> _conditions = [];
+  final List<Medication> _medications = [];
 
-  final List<Medication> _medications = [
-    Medication(id: 'm1', name: 'Vitamin D3', dose: '2000 IU', time: '09:00 AM'),
-    Medication(id: 'm2', name: 'Omega-3 Fish Oil', dose: '1000 mg', time: '02:00 PM'),
-    Medication(id: 'm3', name: 'Magnesium Glycinate', dose: '300 mg', time: '10:00 PM'),
-  ];
-
-  late final List<HealthIndicator> _indicators = [
-    HealthIndicator(
-      name: 'Blood Pressure',
-      unit: 'mmHg',
-      icon: Icons.favorite,
-      color: const Color(0xFFFF4A01),
-      latestValue: '122/78',
-      history: [128, 126, 125, 123, 122],
-    ),
-    HealthIndicator(
-      name: 'Blood Sugar',
-      unit: 'mg/dL',
-      icon: Icons.water_drop,
-      color: const Color(0xFFFF8B00),
-      latestValue: '94',
-      history: [101, 98, 96, 95, 94],
-    ),
-    HealthIndicator(
-      name: 'Resting HR',
-      unit: 'bpm',
-      icon: Icons.monitor_heart,
-      color: const Color(0xFF7FA01B),
-      latestValue: '66',
-      history: [70, 69, 68, 67, 66],
-    ),
-    HealthIndicator(
-      name: 'Sleep Avg',
-      unit: 'hrs',
-      icon: Icons.bedtime,
-      color: const Color(0xFFFFD900),
-      latestValue: '7.4',
-      history: [6.8, 7.1, 7.5, 7.2, 7.4],
-    ),
+  final List<HealthIndicator> _indicators = [
+    HealthIndicator(id: 'blood_pressure', name: 'Blood Pressure', unit: 'mmHg', icon: Icons.favorite, color: const Color(0xFFFF4A01)),
+    HealthIndicator(id: 'blood_sugar', name: 'Blood Sugar', unit: 'mg/dL', icon: Icons.water_drop, color: const Color(0xFFFF8B00)),
+    HealthIndicator(id: 'resting_hr', name: 'Resting HR', unit: 'bpm', icon: Icons.monitor_heart, color: const Color(0xFF7FA01B)),
+    HealthIndicator(id: 'sleep_avg', name: 'Sleep Avg', unit: 'hrs', icon: Icons.bedtime, color: const Color(0xFFFFD900)),
   ];
 
   // --- 4. Calorie & Nutrition Tracker State ---
   int _selectedDayOffset = 0;
-  final List<FoodLogItem> _foodLogs = [
-    FoodLogItem(name: 'Greek Yogurt & Berries Bowl', mealType: 'Breakfast', kcal: 340, protein: 24, carbs: 38, fats: 9),
-    FoodLogItem(name: 'Grilled Salmon Quinoa Salad', mealType: 'Lunch', kcal: 520, protein: 42, carbs: 44, fats: 18),
-    FoodLogItem(name: 'Roasted Almonds & Apple', mealType: 'Snacks', kcal: 210, protein: 6, carbs: 24, fats: 11),
-  ];
-  final List<int> _weeklyCalories = [1740, 1680, 1820, 1610, 1790, 1650, 1070];
+  final List<FoodLogItem> _foodLogs = [];
+
+  // One entry per day (key = yyyy-MM-dd): water, sleep, steps, ticks...
+  final Map<String, Map<String, dynamic>> _days = {};
 
   // --- 5. Habit Tracker State ---
-  int _waterGlasses = 5;
-  final int _waterGoal = 8;
-  final String _sleepBedtime = '11:00 PM';
-  final String _sleepWakeTime = '06:45 AM';
-  double _lastSleepHours = 7.75;
+  int _waterGoal = 8;
   final Map<String, Map<String, dynamic>> _mealReminders = {
-    'Breakfast': {'time': '08:30 AM', 'on': true},
-    'Lunch': {'time': '01:30 PM', 'on': true},
-    'Dinner': {'time': '07:30 PM', 'on': true},
+    'Breakfast': {'time': '08:30 AM', 'on': false},
+    'Lunch': {'time': '01:30 PM', 'on': false},
+    'Dinner': {'time': '07:30 PM', 'on': false},
     'Snack': {'time': '04:30 PM', 'on': false},
   };
-  final List<CustomHabit> _customHabits = [
-    CustomHabit(name: '10-Min Morning Stretch', icon: Icons.self_improvement, target: '10 mins', time: '07:15 AM', completedToday: true),
-    CustomHabit(name: 'No Screens Before Bed', icon: Icons.phonelink_off, target: '30 mins', time: '10:30 PM', completedToday: false),
-  ];
-  final List<int> _habitHeatmap = [1, 2, 3, 3, 2, 3, 2, 3, 3, 1, 2, 3, 3, 2];
+  final List<CustomHabit> _customHabits = [];
 
   // --- 6. Weekly Meal Plan State ---
   int _selectedPlanDayIdx = 0;
-  final List<String> _weekDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  final List<String> _weekDays = weekdayShort;
   PlanMode _globalPlanMode = PlanMode.restaurant;
   late List<PlannedMeal> _dayMeals;
 
   // --- 7. Activity Plan State ---
-  int _todaySteps = 6420;
-  final int _stepGoal = 8500;
-  int _burnedCalories = 340;
-  int _activeMinutes = 42;
-  final List<int> _weeklySteps = [7200, 8600, 6100, 9100, 8400, 10200, 6420];
-  int _walkWeekIdx = 2;
+  int _stepGoal = 8000;
+  int _walkWeekIdx = 0;
   final List<int> _walkPlanTargets = [5000, 7000, 8500, 10000];
-  final List<bool> _walkDaysChecked = [true, true, true, false, false, false, false];
+  List<bool> _walkDaysChecked = List<bool>.filled(7, false);
 
   Timer? _walkTimer;
   bool _isWalking = false;
   int _walkSeconds = 0;
 
+  // Ready-made workouts (a catalogue, not user data). Only "completed" is
+  // saved per day.
   final List<WorkoutItem> _workouts = [
     WorkoutItem(
+      id: 'mobility_core',
       name: 'Morning Mobility & Core',
       durationMin: 15,
       level: 'Beginner',
@@ -188,6 +138,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       exercises: ['Cat-Cow Stretch (60s)', 'Dead Bug (3x12)', 'Glute Bridges (3x15)', 'Forearm Plank (3x30s)'],
     ),
     WorkoutItem(
+      id: 'hiit_full_body',
       name: 'Full-Body Fat Burn HIIT',
       durationMin: 25,
       level: 'Intermediate',
@@ -196,6 +147,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       exercises: ['Jumping Jacks (45s)', 'Bodyweight Squats (3x15)', 'Incline Push-ups (3x12)', 'Mountain Climbers (3x30s)', 'Reverse Lunges (3x12)'],
     ),
     WorkoutItem(
+      id: 'evening_yoga',
       name: 'Evening Stress-Relief Yoga',
       durationMin: 20,
       level: 'All Levels',
@@ -207,14 +159,53 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
 
   // --- 8. Settings State ---
   bool _notificationsEnabled = true;
-  bool _smartwatchConnected = true;
   String _language = 'English';
+
+  // ==========================================================================
+  // TODAY'S NUMBERS (read from the `days` map, written with _updateToday)
+  // ==========================================================================
+  DateTime _daysAgo(int n) {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day - n);
+  }
+
+  String get _todayKey => dayKey(DateTime.now());
+  Map<String, dynamic> get _today => _days[_todayKey] ?? const <String, dynamic>{};
+
+  int get _waterGlasses => (_today['water'] as num?)?.toInt() ?? 0;
+  double? get _lastSleepHours => (_today['sleepHours'] as num?)?.toDouble();
+  int get _todaySteps => (_today['steps'] as num?)?.toInt() ?? 0;
+  int get _burnedCalories => (_today['burned'] as num?)?.toInt() ?? 0;
+  int get _activeMinutes => (_today['activeMin'] as num?)?.toInt() ?? 0;
+
+  List<String> _todayList(String field) =>
+      List<String>.from((_today[field] as List?) ?? const []);
+
+  /// Changes today's numbers on screen right away and saves them.
+  void _updateToday(Map<String, dynamic> patch) {
+    final key = _todayKey;
+    setState(() => _days[key] = {...(_days[key] ?? {}), ...patch, 'key': key});
+    _save(() => ProfileService.instance.saveDay(key, patch));
+  }
+
+  /// Runs a database write in the background. The screen already shows the
+  /// change, so a failure only needs a message.
+  void _save(Future<void> Function() op) {
+    op().catchError((Object e) {
+      debugPrint('Save failed: $e');
+      if (mounted) _showToast('Could not save. Check your connection.', isError: true);
+    });
+  }
+
+  void _saveSetting(Map<String, dynamic> data) =>
+      _save(() => ProfileService.instance.saveProfile(data));
 
   @override
   void initState() {
     super.initState();
     _dayMeals = _buildMealsForMode(_globalPlanMode);
     _scrollController.addListener(_onScroll);
+    _loadAll();
   }
 
   @override
@@ -256,31 +247,43 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   // ==========================================================================
   // LIVE HEALTH CALCULATIONS
   // ==========================================================================
-  double get _bmi {
-    final hMeters = _heightCm / 100.0;
-    return _weightKg / (hMeters * hMeters);
+  bool get _hasBody =>
+      _gender != null && _age != null && _heightCm != null && _weightKg != null;
+
+  double? get _bmi {
+    final h = _heightCm, w = _weightKg;
+    if (h == null || w == null) return null;
+    final hMeters = h / 100.0;
+    return w / (hMeters * hMeters);
   }
 
   String get _bmiCategory {
-    if (_bmi < 18.5) return 'Underweight';
-    if (_bmi < 25) return 'Healthy';
-    if (_bmi < 30) return 'Overweight';
+    final b = _bmi;
+    if (b == null) return '';
+    if (b < 18.5) return 'Underweight';
+    if (b < 25) return 'Healthy';
+    if (b < 30) return 'Overweight';
     return 'Obese';
   }
 
   Color get _bmiColor {
-    if (_bmi < 18.5) return const Color(0xFFFFD900);
-    if (_bmi < 25) return const Color(0xFF7FA01B);
-    if (_bmi < 30) return const Color(0xFFFF8B00);
+    final b = _bmi;
+    if (b == null) return Colors.grey;
+    if (b < 18.5) return const Color(0xFFFFD900);
+    if (b < 25) return const Color(0xFF7FA01B);
+    if (b < 30) return const Color(0xFFFF8B00);
     return const Color(0xFFFF4A01);
   }
 
-  double get _bmr {
-    final base = (10 * _weightKg) + (6.25 * _heightCm) - (5 * _age);
+  double? get _bmr {
+    if (!_hasBody) return null;
+    final base = (10 * _weightKg!) + (6.25 * _heightCm!) - (5 * _age!);
     return _gender == 'Male' ? base + 5 : base - 161;
   }
 
-  int get _dailyCalorieTarget {
+  int? get _dailyCalorieTarget {
+    final bmr = _bmr;
+    if (bmr == null) return null;
     const multipliers = {
       'Sedentary': 1.2,
       'Light': 1.375,
@@ -288,20 +291,80 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       'Active': 1.725,
       'Very active': 1.9,
     };
-    double tdee = _bmr * (multipliers[_activityLevel] ?? 1.55);
+    double tdee = bmr * (multipliers[_activityLevel] ?? 1.55);
     if (_primaryGoal == 'Lose weight') tdee -= 400;
     if (_primaryGoal == 'Gain muscle') tdee += 300;
     return tdee.round().clamp(1200, 4000);
   }
 
-  int get _consumedCalories => _foodLogs.fold(0, (s, e) => s + e.kcal);
-  int get _consumedProtein => _foodLogs.fold(0, (s, e) => s + e.protein);
-  int get _consumedCarbs => _foodLogs.fold(0, (s, e) => s + e.carbs);
-  int get _consumedFats => _foodLogs.fold(0, (s, e) => s + e.fats);
+  // Food eaten today (profile header, activity, meal plan).
+  List<FoodLogItem> get _todayLogs => _foodLogs.where((f) => f.dateKey == _todayKey).toList();
+  int get _consumedCalories => _todayLogs.fold(0, (s, e) => s + e.kcal);
 
-  int get _targetProtein => ((_dailyCalorieTarget * 0.30) / 4).round();
-  int get _targetCarbs => ((_dailyCalorieTarget * 0.40) / 4).round();
-  int get _targetFats => ((_dailyCalorieTarget * 0.30) / 9).round();
+  // Food eaten on the day picked in the Calories section.
+  String get _selectedDayKey => dayKey(_daysAgo(-_selectedDayOffset));
+  List<FoodLogItem> get _selectedLogs => _foodLogs.where((f) => f.dateKey == _selectedDayKey).toList();
+  int get _selCalories => _selectedLogs.fold(0, (s, e) => s + e.kcal);
+  int get _selProtein => _selectedLogs.fold(0, (s, e) => s + e.protein);
+  int get _selCarbs => _selectedLogs.fold(0, (s, e) => s + e.carbs);
+  int get _selFats => _selectedLogs.fold(0, (s, e) => s + e.fats);
+
+  int? get _targetProtein {
+    final t = _dailyCalorieTarget;
+    return t == null ? null : ((t * 0.30) / 4).round();
+  }
+
+  int? get _targetCarbs {
+    final t = _dailyCalorieTarget;
+    return t == null ? null : ((t * 0.40) / 4).round();
+  }
+
+  int? get _targetFats {
+    final t = _dailyCalorieTarget;
+    return t == null ? null : ((t * 0.30) / 9).round();
+  }
+
+  // ---- Charts and streak, worked out from what was really logged ----
+  List<DateTime> _lastSevenDays() => List.generate(7, (i) => _daysAgo(6 - i));
+
+  List<String> _lastSevenLabels() =>
+      _lastSevenDays().map((d) => weekdayShort[d.weekday - 1]).toList();
+
+  List<int> _weeklyCalorieValues() => _lastSevenDays().map((d) {
+        final k = dayKey(d);
+        return _foodLogs.where((f) => f.dateKey == k).fold(0, (s, e) => s + e.kcal);
+      }).toList();
+
+  List<int> _weeklyStepValues() => _lastSevenDays()
+      .map((d) => (_days[dayKey(d)]?['steps'] as num?)?.toInt() ?? 0)
+      .toList();
+
+  /// 0 = nothing logged that day, up to 3 = a lot logged.
+  int _dayLevel(String key) {
+    final d = _days[key] ?? const <String, dynamic>{};
+    var n = 0;
+    if (_foodLogs.any((f) => f.dateKey == key)) n++;
+    if (((d['water'] as num?) ?? 0) > 0) n++;
+    if (((d['steps'] as num?) ?? 0) > 0) n++;
+    if (d['sleepHours'] != null) n++;
+    if (((d['medsTaken'] as List?) ?? const []).isNotEmpty) n++;
+    if (((d['habitsDone'] as List?) ?? const []).isNotEmpty) n++;
+    if (((d['workoutsDone'] as List?) ?? const []).isNotEmpty) n++;
+    return n.clamp(0, 3);
+  }
+
+  List<int> _heatmapLevels() =>
+      List.generate(14, (i) => _dayLevel(dayKey(_daysAgo(13 - i))));
+
+  int get _streakDays {
+    var n = 0;
+    var back = _dayLevel(_todayKey) > 0 ? 0 : 1; // today may still be empty
+    while (n < 60 && _dayLevel(dayKey(_daysAgo(back))) > 0) {
+      n++;
+      back++;
+    }
+    return n;
+  }
 
   String _formatWeight(double kg) {
     if (_useMetricWeight) return '${kg.toStringAsFixed(1)} kg';
@@ -314,6 +377,360 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     final feet = totalInches ~/ 12;
     final inches = (totalInches % 12).round();
     return '$feet\' $inches"';
+  }
+
+  // ==========================================================================
+  // DATABASE: LOAD, LOG OUT, AND SMALL WRITES
+  // ==========================================================================
+  DateTime _ts(Object? v) => v is Timestamp ? v.toDate() : DateTime.now();
+
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    _loadAll();
+  }
+
+  Future<void> _loadAll() async {
+    try {
+      final svc = ProfileService.instance;
+      final since = dayKey(_daysAgo(59));
+      final r = await Future.wait<Object>([
+        svc.getProfile(),
+        svc.list('weights', orderBy: 'at'),
+        svc.list('measurements', orderBy: 'at', descending: true),
+        svc.list('conditions', orderBy: 'createdAt'),
+        svc.list('medications', orderBy: 'createdAt'),
+        svc.list('indicators'),
+        svc.listSince('foodLogs', 'dateKey', since),
+        svc.list('habits', orderBy: 'createdAt'),
+        svc.listSince('days', 'key', since),
+      ]).timeout(const Duration(seconds: 20));
+
+      List<QueryDocumentSnapshot<Map<String, dynamic>>> docs(int i) =>
+          r[i] as List<QueryDocumentSnapshot<Map<String, dynamic>>>;
+      final p = r[0] as Map<String, dynamic>;
+      final user = FirebaseAuth.instance.currentUser;
+
+      // ---- account + personal data
+      _email = user?.email ?? (p['email'] as String? ?? '');
+      final savedName = (p['fullName'] as String?)?.trim() ?? '';
+      final authName = user?.displayName?.trim() ?? '';
+      _fullName = savedName.isNotEmpty
+          ? savedName
+          : (authName.isNotEmpty ? authName : _email.split('@').first);
+      _phone = (p['phone'] as String?) ?? '';
+      _memberSince = user?.metadata.creationTime ??
+          (p['createdAt'] is Timestamp ? (p['createdAt'] as Timestamp).toDate() : null);
+      _avatarColorIdx = ((p['avatarColorIdx'] as num?)?.toInt() ?? 0) % _avatarColors.length;
+      _gender = p['gender'] as String?;
+      _age = (p['age'] as num?)?.toInt();
+      _heightCm = (p['heightCm'] as num?)?.toDouble();
+      _weightKg = (p['weightKg'] as num?)?.toDouble();
+      _goalWeightKg = (p['goalWeightKg'] as num?)?.toDouble();
+      _primaryGoal = (p['primaryGoal'] as String?) ?? _primaryGoal;
+      _activityLevel = (p['activityLevel'] as String?) ?? _activityLevel;
+      _dietaryPref = (p['dietaryPref'] as String?) ?? _dietaryPref;
+      _weeklyBudget = (p['weeklyBudget'] as num?)?.toDouble() ?? _weeklyBudget;
+      _stepGoal = (p['stepGoal'] as num?)?.toInt() ?? _stepGoal;
+      _waterGoal = (p['waterGoal'] as num?)?.toInt() ?? _waterGoal;
+      _useMetricWeight = (p['useMetric'] as bool?) ?? true;
+      _useMetricHeight = _useMetricWeight;
+      _notificationsEnabled = (p['notificationsEnabled'] as bool?) ?? true;
+      _language = (p['language'] as String?) ?? 'English';
+      _walkWeekIdx = ((p['walkWeekIdx'] as num?)?.toInt() ?? 0).clamp(0, 3);
+      final walk = p['walkDays'];
+      if (walk is List && walk.length == 7) {
+        _walkDaysChecked = walk.map((e) => e == true).toList();
+      }
+      _allergies
+        ..clear()
+        ..addAll(List<String>.from((p['allergies'] as List?) ?? const []));
+      final reminders = p['mealReminders'];
+      if (reminders is Map) {
+        for (final k in _mealReminders.keys) {
+          final v = reminders[k];
+          if (v is Map) {
+            _mealReminders[k] = {
+              'time': (v['time'] as String?) ?? _mealReminders[k]!['time'],
+              'on': v['on'] == true,
+            };
+          }
+        }
+      }
+      if (p['darkMode'] is bool) {
+        appThemeMode.value = (p['darkMode'] as bool) ? ThemeMode.dark : ThemeMode.light;
+      }
+
+      // ---- days (water, steps, sleep, ticks)
+      _days.clear();
+      for (final d in docs(8)) {
+        _days[d.id] = d.data();
+      }
+      final medsTaken = _todayList('medsTaken');
+      final habitsDone = _todayList('habitsDone');
+      final workoutsDone = _todayList('workoutsDone');
+
+      // ---- lists
+      _weightHistory
+        ..clear()
+        ..addAll(docs(1).map((d) => WeightEntry(
+              id: d.id,
+              at: _ts(d['at']),
+              kg: (d['kg'] as num).toDouble(),
+            )));
+      _measurements
+        ..clear()
+        ..addAll(docs(2).map((d) => BodyMeasurement(
+              id: d.id,
+              at: _ts(d['at']),
+              waist: (d['waist'] as num).toDouble(),
+              chest: (d['chest'] as num).toDouble(),
+              hips: (d['hips'] as num).toDouble(),
+              bodyFat: (d['bodyFat'] as num).toDouble(),
+            )));
+      _conditions
+        ..clear()
+        ..addAll(docs(3).map((d) => HealthCondition(
+              id: d.id,
+              name: (d['name'] as String?) ?? '',
+              since: (d['since'] as String?) ?? '',
+              notes: (d['notes'] as String?) ?? '',
+              nutritionTip: (d['nutritionTip'] as String?) ?? '',
+            )));
+      _medications
+        ..clear()
+        ..addAll(docs(4).map((d) => Medication(
+              id: d.id,
+              name: (d['name'] as String?) ?? '',
+              dose: (d['dose'] as String?) ?? '',
+              time: (d['time'] as String?) ?? '',
+              reminderOn: d['reminderOn'] != false,
+              takenToday: medsTaken.contains(d.id),
+            )));
+      for (final ind in _indicators) {
+        ind.latestValue = '';
+        ind.history.clear();
+      }
+      for (final d in docs(5)) {
+        final matches = _indicators.where((i) => i.id == d.id);
+        if (matches.isEmpty) continue;
+        final ind = matches.first;
+        ind.latestValue = (d['latestValue'] as String?) ?? '';
+        ind.history.addAll(((d['history'] as List?) ?? const []).map((e) => (e as num).toDouble()));
+      }
+      _foodLogs
+        ..clear()
+        ..addAll(docs(6).map((d) => FoodLogItem(
+              id: d.id,
+              dateKey: (d['dateKey'] as String?) ?? '',
+              name: (d['name'] as String?) ?? '',
+              mealType: (d['mealType'] as String?) ?? 'Snacks',
+              kcal: (d['kcal'] as num?)?.toInt() ?? 0,
+              protein: (d['protein'] as num?)?.toInt() ?? 0,
+              carbs: (d['carbs'] as num?)?.toInt() ?? 0,
+              fats: (d['fats'] as num?)?.toInt() ?? 0,
+            )));
+      _customHabits
+        ..clear()
+        ..addAll(docs(7).map((d) => CustomHabit(
+              id: d.id,
+              name: (d['name'] as String?) ?? '',
+              icon: Icons.star_outline,
+              target: (d['target'] as String?) ?? '',
+              time: (d['time'] as String?) ?? '',
+              reminderOn: d['reminderOn'] != false,
+              completedToday: habitsDone.contains(d.id),
+            )));
+      for (final w in _workouts) {
+        w.completed = workoutsDone.contains(w.id);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _dayMeals = _buildMealsForMode(_globalPlanMode);
+        _loading = false;
+      });
+    } catch (e) {
+      debugPrint('Loading profile failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        final detail = e is FirebaseException ? '${e.code}' : e.runtimeType.toString();
+        _loadError = 'We could not load your profile ($detail). Check your connection and try again.';
+      });
+    }
+  }
+
+  Future<void> _logout() async {
+    final ok = await _confirmDestructive(
+      'Log Out?',
+      'Are you sure you want to log out of NutriVerse?',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await AuthService.instance.signOut();
+    } catch (e) {
+      if (mounted) _showToast('Could not log out. Please try again.', isError: true);
+      return;
+    }
+    // Nothing from this account should be left for the next person.
+    cart.clear();
+    orderStore.clear();
+    tabIndex.value = 0;
+    coachContext = '';
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
+  }
+
+  void _saveProfileFields() {
+    _saveSetting({
+      'fullName': _fullName,
+      'phone': _phone,
+      'gender': _gender,
+      'age': _age,
+      'heightCm': _heightCm,
+      'weightKg': _weightKg,
+      'goalWeightKg': _goalWeightKg,
+      'primaryGoal': _primaryGoal,
+      'activityLevel': _activityLevel,
+      'dietaryPref': _dietaryPref,
+      'weeklyBudget': _weeklyBudget,
+      'stepGoal': _stepGoal,
+      'waterGoal': _waterGoal,
+    });
+  }
+
+  void _setDark(bool dark) {
+    widget.onToggleDarkMode(dark);
+    _saveSetting({'darkMode': dark});
+  }
+
+  /// Adds a weight entry. Call inside setState.
+  void _addWeightEntry(double kg) {
+    final ref = ProfileService.instance.newDoc('weights');
+    final now = DateTime.now();
+    _weightHistory.add(WeightEntry(id: ref.id, at: now, kg: kg));
+    _save(() => ProfileService.instance.set(ref, {'at': Timestamp.fromDate(now), 'kg': kg}));
+  }
+
+  void _addFoodLog({
+    required String name,
+    required String mealType,
+    required int kcal,
+    required int protein,
+    required int carbs,
+    required int fats,
+    required String dateKey,
+  }) {
+    final ref = ProfileService.instance.newDoc('foodLogs');
+    setState(() => _foodLogs.add(FoodLogItem(
+          id: ref.id,
+          dateKey: dateKey,
+          name: name,
+          mealType: mealType,
+          kcal: kcal,
+          protein: protein,
+          carbs: carbs,
+          fats: fats,
+        )));
+    _save(() => ProfileService.instance.set(ref, {
+          'dateKey': dateKey,
+          'name': name,
+          'mealType': mealType,
+          'kcal': kcal,
+          'protein': protein,
+          'carbs': carbs,
+          'fats': fats,
+          'createdAt': Timestamp.now(),
+        }));
+  }
+
+  void _removeFood(FoodLogItem item) {
+    setState(() => _foodLogs.remove(item));
+    _save(() => ProfileService.instance.delete('foodLogs', item.id));
+  }
+
+  void _setMedTaken(Medication m, bool taken) {
+    m.takenToday = taken;
+    _updateToday({
+      'medsTaken': _medications.where((x) => x.takenToday).map((x) => x.id).toList(),
+    });
+    if (taken) _showToast('${m.name} marked as taken!');
+  }
+
+  void _setMedReminder(Medication m, bool on) {
+    setState(() => m.reminderOn = on);
+    _save(() => ProfileService.instance.update('medications', m.id, {'reminderOn': on}));
+  }
+
+  void _setMealReminder(String meal, bool on) {
+    setState(() => _mealReminders[meal]!['on'] = on);
+    _saveSetting({'mealReminders': _mealReminders});
+  }
+
+  void _toggleHabit(CustomHabit h) {
+    h.completedToday = !h.completedToday;
+    _updateToday({
+      'habitsDone': _customHabits.where((x) => x.completedToday).map((x) => x.id).toList(),
+    });
+  }
+
+  Future<void> _deleteHabit(CustomHabit h) async {
+    if (!await _confirmDestructive('Delete Habit?', 'Remove "${h.name}"?')) return;
+    setState(() => _customHabits.remove(h));
+    _save(() => ProfileService.instance.delete('habits', h.id));
+    _showToast('Habit removed');
+  }
+
+  void _removeAllergy(String a) {
+    setState(() => _allergies.remove(a));
+    _saveSetting({'allergies': _allergies});
+  }
+
+  void _openAddAllergyDialog() {
+    final ctrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Allergy or Dislike'),
+        content: TextField(
+          controller: ctrl,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'e.g. Peanuts', border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              final v = ctrl.text.trim();
+              if (v.isEmpty) return;
+              if (!_allergies.any((a) => a.toLowerCase() == v.toLowerCase())) {
+                setState(() => _allergies.add(v));
+                _saveSetting({'allergies': _allergies});
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _doctorSummary() {
+    final bmi = _bmi;
+    final target = _dailyCalorieTarget;
+    return 'Patient: $_fullName (${_age == null ? "age not set" : "$_age yrs"}${_gender == null ? "" : ", $_gender"})\n'
+        'Weight: ${_weightKg == null ? "not set" : "${_weightKg!.toStringAsFixed(1)} kg"} | BMI: ${bmi == null ? "n/a" : "${bmi.toStringAsFixed(1)} ($_bmiCategory)"}\n'
+        'Conditions: ${_conditions.isEmpty ? "None recorded" : _conditions.map((e) => e.name).join(", ")}\n'
+        'Allergies: ${_allergies.isEmpty ? "None recorded" : _allergies.join(", ")}\n'
+        'Medications: ${_medications.isEmpty ? "None recorded" : _medications.map((m) => "${m.name} ${m.dose}").join(", ")}\n'
+        'Steps today: $_todaySteps | Target: ${target == null ? "n/a" : "$target kcal/day"}';
   }
 
   void _showToast(String msg, {bool isError = false}) {
@@ -415,6 +832,30 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = widget.isDarkMode;
+
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_loadError != null) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_outlined, size: 48),
+                const SizedBox(height: 12),
+                Text(_loadError!, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(onPressed: _retryLoad, child: const Text('Try again')),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     coachContext = _coachContext;
 
     return Scaffold(
@@ -453,7 +894,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           IconButton(
             tooltip: 'Toggle Theme',
             icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-            onPressed: () => widget.onToggleDarkMode(!isDark),
+            onPressed: () => _setDark(!isDark),
           ),
           const SizedBox(width: 4),
         ],
@@ -532,7 +973,14 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   // SECTION 1: PROFILE HEADER
   // ==========================================================================
   Widget _buildProfileHeader(ColorScheme cs) {
-    final initials = _fullName.trim().split(RegExp(r'\s+')).map((e) => e[0]).take(2).join().toUpperCase();
+    final initials = _fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .map((e) => e[0])
+        .take(2)
+        .join()
+        .toUpperCase();
     Widget stat(String value, String label) => Expanded(
           child: Column(children: [
             FittedBox(child: Text(value, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900))),
@@ -549,18 +997,27 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       child: Column(children: [
         Row(children: [
           GestureDetector(
-            onTap: () => setState(() => _avatarColorIdx = (_avatarColorIdx + 1) % _avatarColors.length),
+            onTap: () {
+              setState(() => _avatarColorIdx = (_avatarColorIdx + 1) % _avatarColors.length);
+              _saveSetting({'avatarColorIdx': _avatarColorIdx});
+            },
             child: CircleAvatar(
               radius: 30,
               backgroundColor: _avatarColors[_avatarColorIdx],
-              child: Text(initials, style: const TextStyle(color: Citrus.ink, fontSize: 20, fontWeight: FontWeight.w900)),
+              child: Text(initials.isEmpty ? '?' : initials, style: const TextStyle(color: Citrus.ink, fontSize: 20, fontWeight: FontWeight.w900)),
             ),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_fullName, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
-              Text('$_streakDays-day streak, member since $_memberSince', style: const TextStyle(color: Citrus.lemon, fontSize: 12)),
+              Text(
+                [
+                  _streakDays > 0 ? '$_streakDays-day streak' : 'Log something to start a streak',
+                  if (_memberSince != null) 'member since ${monthYear(_memberSince!)}',
+                ].join(', '),
+                style: const TextStyle(color: Citrus.lemon, fontSize: 12),
+              ),
               Text(_email, style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ]),
           ),
@@ -571,21 +1028,41 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           width: 170,
           height: 170,
           child: CustomPaint(
-            painter: _RingPainter(progress: (_consumedCalories / _dailyCalorieTarget).clamp(0.0, 1.0), color: Citrus.lemon, bgColor: Colors.white24, strokeWidth: 16),
+            painter: _RingPainter(
+              progress: _dailyCalorieTarget == null ? 0.0 : (_consumedCalories / _dailyCalorieTarget!).clamp(0.0, 1.0),
+              color: Citrus.lemon,
+              bgColor: Colors.white24,
+              strokeWidth: 16,
+            ),
             child: Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('${math.max(0, _dailyCalorieTarget - _consumedCalories)}', style: const TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w900)),
-                const Text('kcal left today', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                Text(
+                  _dailyCalorieTarget == null ? '$_consumedCalories' : '${math.max(0, _dailyCalorieTarget! - _consumedCalories)}',
+                  style: const TextStyle(color: Colors.white, fontSize: 38, fontWeight: FontWeight.w900),
+                ),
+                Text(_dailyCalorieTarget == null ? 'kcal eaten today' : 'kcal left today', style: const TextStyle(color: Colors.white70, fontSize: 12)),
               ]),
             ),
           ),
         ),
         const SizedBox(height: 20),
         Row(children: [
-          stat(_formatWeight(_weightKg), 'Current'),
-          stat(_formatWeight(_goalWeightKg), 'Goal'),
-          stat(_bmi.toStringAsFixed(1), 'BMI, $_bmiCategory'),
+          stat(_weightKg == null ? '—' : _formatWeight(_weightKg!), 'Current'),
+          stat(_goalWeightKg == null ? '—' : _formatWeight(_goalWeightKg!), 'Goal'),
+          stat(_bmi == null ? '—' : _bmi!.toStringAsFixed(1), _bmi == null ? 'BMI' : 'BMI, $_bmiCategory'),
         ]),
+        if (!_hasBody) ...[
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: _openEditPersonalDataSheet,
+            icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+            label: const Text('Complete your profile'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Colors.white70),
+            ),
+          ),
+        ],
       ]),
     );
   }
@@ -613,9 +1090,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _infoPill('Gender', _gender),
-                    _infoPill('Age', '$_age yrs'),
-                    _infoPill('Height', _formatHeight(_heightCm)),
+                    _infoPill('Gender', _gender ?? '—'),
+                    _infoPill('Age', _age == null ? '—' : '$_age yrs'),
+                    _infoPill('Height', _heightCm == null ? '—' : _formatHeight(_heightCm!)),
                     _infoPill('Goal', _primaryGoal),
                     _infoPill('Activity', _activityLevel),
                     _infoPill('Diet', _dietaryPref),
@@ -625,15 +1102,26 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Expanded(child: _metricBox('BMR (Rest)', '${_bmr.round()} kcal', cs.primary)),
+                    Expanded(child: _metricBox('BMR (Rest)', _bmr == null ? '—' : '${_bmr!.round()} kcal', cs.primary)),
                     const SizedBox(width: 10),
-                    Expanded(child: _metricBox('Daily Target', '$_dailyCalorieTarget kcal', const Color(0xFFFF8B00))),
+                    Expanded(child: _metricBox('Daily Target', _dailyCalorieTarget == null ? '—' : '$_dailyCalorieTarget kcal', const Color(0xFFFF8B00))),
                   ],
                 ),
-                if (_allergies.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text('Allergies & Dislikes', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-                  const SizedBox(height: 6),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Allergies & Dislikes', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+                    TextButton.icon(
+                      onPressed: _openAddAllergyDialog,
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Add'),
+                    ),
+                  ],
+                ),
+                if (_allergies.isEmpty)
+                  Text('None added.', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant))
+                else
                   Wrap(
                     spacing: 6,
                     runSpacing: 6,
@@ -642,9 +1130,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                       visualDensity: VisualDensity.compact,
                       backgroundColor: const Color(0xFFFF4A01).withAlpha(32),
                       side: BorderSide.none,
+                      onDeleted: () => _removeAllergy(a),
                     )).toList(),
                   ),
-                ],
                 const Divider(height: 28),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -657,18 +1145,24 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     ),
                   ],
                 ),
-                SizedBox(
-                  height: 110,
-                  width: double.infinity,
-                  child: CustomPaint(
-                    painter: _LineChartPainter(
-                      values: _weightHistory.map((e) => e.kg).toList(),
-                      labels: _weightHistory.map((e) => e.date).toList(),
-                      color: cs.primary,
-                      textColor: cs.onSurfaceVariant,
+                if (_weightHistory.length < 2)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text('Add at least two weight entries to see your progress.', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                  )
+                else
+                  SizedBox(
+                    height: 110,
+                    width: double.infinity,
+                    child: CustomPaint(
+                      painter: _LineChartPainter(
+                        values: _weightHistory.map((e) => e.kg).toList(),
+                        labels: _weightHistory.map((e) => e.date).toList(),
+                        color: cs.primary,
+                        textColor: cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
                 const Divider(height: 24),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -681,6 +1175,8 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     ),
                   ],
                 ),
+                if (_measurements.isEmpty)
+                  Text('No measurements logged yet.', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                 ..._measurements.take(2).map((m) => Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(
@@ -790,6 +1286,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                                 _conditions.remove(c);
                                 _dayMeals = _buildMealsForMode(_globalPlanMode);
                               });
+                              _save(() => ProfileService.instance.delete('conditions', c.id));
                               _showToast('Condition removed');
                             }
                           },
@@ -846,6 +1343,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     onPressed: () async {
                       if (await _confirmDestructive('Delete Medication?', 'Remove ${m.name}?')) {
                         setState(() => _medications.remove(m));
+                        _save(() => ProfileService.instance.delete('medications', m.id));
                         _showToast('Medication removed');
                       }
                     },
@@ -890,7 +1388,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                             ],
                           ),
                           const Spacer(),
-                          Text('${ind.latestValue} ${ind.unit}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                          Text(ind.latestValue.isEmpty ? '—' : '${ind.latestValue} ${ind.unit}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                           Text(ind.name, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
                           const SizedBox(height: 4),
                           SizedBox(
@@ -915,8 +1413,10 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   // SECTION 4: CALORIE & NUTRITION TRACKER
   // ==========================================================================
   Widget _buildCalorieSection(ColorScheme cs) {
-    final remaining = (_dailyCalorieTarget - _consumedCalories).clamp(0, 9999);
-    final progress = (_consumedCalories / _dailyCalorieTarget).clamp(0.0, 1.0);
+    final target = _dailyCalorieTarget;
+    final eaten = _selCalories;
+    final remaining = target == null ? 0 : (target - eaten).clamp(0, 9999);
+    final progress = target == null ? 0.0 : (eaten / target).clamp(0.0, 1.0);
     final dateLabel = _selectedDayOffset == 0
         ? 'Today'
         : (_selectedDayOffset == -1 ? 'Yesterday' : '${_selectedDayOffset.abs()} days ago');
@@ -935,7 +1435,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   children: [
                     IconButton(
                       icon: const Icon(Icons.chevron_left),
-                      onPressed: () => setState(() => _selectedDayOffset--),
+                      onPressed: _selectedDayOffset > -59 ? () => setState(() => _selectedDayOffset--) : null,
                     ),
                     Text(dateLabel, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                     IconButton(
@@ -963,10 +1463,10 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('$remaining', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
-                            Text('kcal left', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                            Text(target == null ? '$eaten' : '$remaining', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+                            Text(target == null ? 'kcal eaten' : 'kcal left', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                             const SizedBox(height: 4),
-                            Text('$_consumedCalories / $_dailyCalorieTarget', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: cs.primary)),
+                            Text(target == null ? 'Complete your profile for a target' : '$eaten / $target', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: cs.primary)),
                           ],
                         ),
                       ),
@@ -976,16 +1476,16 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 const SizedBox(height: 18),
                 Row(
                   children: [
-                    Expanded(child: _macroBar('Protein', _consumedProtein, _targetProtein, const Color(0xFF7FA01B))),
+                    Expanded(child: _macroBar('Protein', _selProtein, _targetProtein, const Color(0xFF7FA01B))),
                     const SizedBox(width: 10),
-                    Expanded(child: _macroBar('Carbs', _consumedCarbs, _targetCarbs, const Color(0xFFFF8B00))),
+                    Expanded(child: _macroBar('Carbs', _selCarbs, _targetCarbs, const Color(0xFFFF8B00))),
                     const SizedBox(width: 10),
-                    Expanded(child: _macroBar('Fats', _consumedFats, _targetFats, const Color(0xFFFF4A01))),
+                    Expanded(child: _macroBar('Fats', _selFats, _targetFats, const Color(0xFFFF4A01))),
                   ],
                 ),
                 const Divider(height: 28),
                 ...['Breakfast', 'Lunch', 'Dinner', 'Snacks'].map((mealType) {
-                  final items = _foodLogs.where((f) => f.mealType == mealType).toList();
+                  final items = _selectedLogs.where((f) => f.mealType == mealType).toList();
                   final mealKcal = items.fold(0, (s, e) => s + e.kcal);
                   return Container(
                     margin: const EdgeInsets.only(bottom: 10),
@@ -1024,7 +1524,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                               IconButton(
                                 icon: const Icon(Icons.close, size: 15),
                                 visualDensity: VisualDensity.compact,
-                                onPressed: () => setState(() => _foodLogs.remove(item)),
+                                onPressed: () => _removeFood(item),
                               ),
                             ],
                           )),
@@ -1039,11 +1539,15 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   child: Text('Weekly Calories', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                 ),
                 const SizedBox(height: 10),
-                _buildWeeklyBarChart(
-                  values: [..._weeklyCalories.take(6), _consumedCalories],
-                  maxVal: 2400,
-                  color: cs.primary,
-                ),
+                Builder(builder: (_) {
+                  final values = _weeklyCalorieValues();
+                  return _buildWeeklyBarChart(
+                    values: values,
+                    labels: _lastSevenLabels(),
+                    maxVal: math.max(math.max(_dailyCalorieTarget ?? 0, values.reduce(math.max)), 1),
+                    color: cs.primary,
+                  );
+                }),
               ],
             ),
           ),
@@ -1052,8 +1556,8 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     );
   }
 
-  Widget _macroBar(String label, int val, int target, Color color) {
-    final pct = (val / target).clamp(0.0, 1.0);
+  Widget _macroBar(String label, int val, int? target, Color color) {
+    final pct = target == null || target == 0 ? 0.0 : (val / target).clamp(0.0, 1.0);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1061,7 +1565,8 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            Text('${(pct * 100).round()}%', style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w700)),
+            if (target != null)
+              Text('${(pct * 100).round()}%', style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w700)),
           ],
         ),
         const SizedBox(height: 5),
@@ -1075,7 +1580,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           ),
         ),
         const SizedBox(height: 4),
-        Text('${val}g / ${target}g', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        Text(target == null ? '${val}g' : '${val}g / ${target}g', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ],
     );
   }
@@ -1138,13 +1643,13 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                         ),
                       ),
                       IconButton.filledTonal(
-                        onPressed: _waterGlasses > 0 ? () => setState(() => _waterGlasses--) : null,
+                        onPressed: _waterGlasses > 0 ? () => _updateToday({'water': _waterGlasses - 1}) : null,
                         icon: const Icon(Icons.remove, size: 18),
                       ),
                       const SizedBox(width: 6),
                       IconButton.filled(
                         onPressed: () {
-                          setState(() => _waterGlasses++);
+                          _updateToday({'water': _waterGlasses + 1});
                           if (_waterGlasses == _waterGoal) _showToast('Daily hydration goal reached!');
                         },
                         icon: const Icon(Icons.add, size: 18),
@@ -1167,8 +1672,11 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Sleep • ${_lastSleepHours.toStringAsFixed(1)} hrs', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                            Text('Bed $_sleepBedtime • Wake $_sleepWakeTime', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                            Text(
+                              _lastSleepHours == null ? 'Sleep • not logged today' : 'Sleep • ${_lastSleepHours!.toStringAsFixed(1)} hrs',
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                            ),
+                            Text('Log how long you slept last night', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                           ],
                         ),
                       ),
@@ -1182,14 +1690,13 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 const SizedBox(height: 14),
                 const Text('Medications & Supplements', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                 const SizedBox(height: 6),
+                if (_medications.isEmpty)
+                  Text('No medications added yet. Add them under Health & Medical.', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                 ..._medications.map((m) => CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   value: m.takenToday,
-                  onChanged: (v) {
-                    setState(() => m.takenToday = v ?? false);
-                    if (m.takenToday) _showToast('${m.name} marked as taken!');
-                  },
+                  onChanged: (v) => _setMedTaken(m, v ?? false),
                   title: Text(
                     '${m.name} (${m.dose})',
                     style: TextStyle(
@@ -1202,7 +1709,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   subtitle: Text('Reminder: ${m.time}', style: const TextStyle(fontSize: 11.5)),
                   secondary: Switch(
                     value: m.reminderOn,
-                    onChanged: (v) => setState(() => m.reminderOn = v),
+                    onChanged: (v) => _setMedReminder(m, v),
                   ),
                 )),
                 const Divider(height: 22),
@@ -1216,7 +1723,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     return FilterChip(
                       selected: on,
                       label: Text('${entry.key} • ${entry.value['time']}', style: const TextStyle(fontSize: 12)),
-                      onSelected: (v) => setState(() => entry.value['on'] = v),
+                      onSelected: (v) => _setMealReminder(entry.key, v),
                     );
                   }).toList(),
                 ),
@@ -1235,9 +1742,19 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                       ),
                     ),
                     subtitle: Text('${h.target} • ${h.time}', style: const TextStyle(fontSize: 11.5)),
-                    trailing: IconButton(
-                      icon: Icon(h.completedToday ? Icons.check_circle : Icons.radio_button_unchecked, color: cs.primary),
-                      onPressed: () => setState(() => h.completedToday = !h.completedToday),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Delete habit',
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          onPressed: () => _deleteHabit(h),
+                        ),
+                        IconButton(
+                          icon: Icon(h.completedToday ? Icons.check_circle : Icons.radio_button_unchecked, color: cs.primary),
+                          onPressed: () => _toggleHabit(h),
+                        ),
+                      ],
                     ),
                   )),
                 ],
@@ -1246,7 +1763,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: _habitHeatmap.map((lvl) {
+                  children: _heatmapLevels().map((lvl) {
                     final alphas = [30, 90, 165, 255];
                     return Container(
                       width: 20,
@@ -1347,7 +1864,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Planned: $plannedKcal / $_dailyCalorieTarget kcal', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                      Text(_dailyCalorieTarget == null ? 'Planned: $plannedKcal kcal' : 'Planned: $plannedKcal / $_dailyCalorieTarget kcal', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                       if (totalCost > 0)
                         Text('${totalCost.round()} EGP/day', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: cs.primary)),
                     ],
@@ -1421,15 +1938,16 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                                     setState(() {
                                       meal.eaten = true;
                                       meal.skipped = false;
-                                      _foodLogs.add(FoodLogItem(
-                                        name: meal.title,
-                                        mealType: meal.slot == 'Snack' ? 'Snacks' : meal.slot,
-                                        kcal: meal.kcal,
-                                        protein: meal.protein,
-                                        carbs: meal.carbs,
-                                        fats: meal.fats,
-                                      ));
                                     });
+                                    _addFoodLog(
+                                      name: meal.title,
+                                      mealType: meal.slot == 'Snack' ? 'Snacks' : meal.slot,
+                                      kcal: meal.kcal,
+                                      protein: meal.protein,
+                                      carbs: meal.carbs,
+                                      fats: meal.fats,
+                                      dateKey: _todayKey,
+                                    );
                                     _showToast('${meal.title} logged to Calories!');
                                   },
                             style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
@@ -1565,17 +2083,28 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                             decoration: BoxDecoration(color: cs.primary.withAlpha(28), borderRadius: BorderRadius.circular(10)),
                             child: Text('Net Calories: $netCalories kcal (Eaten - Burned)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: cs.primary)),
                           ),
+                          const SizedBox(height: 4),
+                          TextButton.icon(
+                            onPressed: _openAddStepsModal,
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text('Add steps'),
+                            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 16),
-                _buildWeeklyBarChart(
-                  values: [..._weeklySteps.take(6), _todaySteps],
-                  maxVal: 12000,
-                  color: const Color(0xFFFF8B00),
-                ),
+                Builder(builder: (_) {
+                  final values = _weeklyStepValues();
+                  return _buildWeeklyBarChart(
+                    values: values,
+                    labels: _lastSevenLabels(),
+                    maxVal: math.max(math.max(_stepGoal, values.reduce(math.max)), 1),
+                    color: const Color(0xFFFF8B00),
+                  );
+                }),
                 const Divider(height: 26),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1585,14 +2114,20 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                       value: _walkWeekIdx,
                       underline: const SizedBox(),
                       items: List.generate(4, (i) => DropdownMenuItem(value: i, child: Text('Week ${i + 1}: ${_walkPlanTargets[i]}', style: const TextStyle(fontSize: 12.5)))),
-                      onChanged: (v) => setState(() => _walkWeekIdx = v ?? 0),
+                      onChanged: (v) {
+                        setState(() => _walkWeekIdx = v ?? 0);
+                        _saveSetting({'walkWeekIdx': _walkWeekIdx});
+                      },
                     ),
                   ],
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: List.generate(7, (i) => InkWell(
-                    onTap: () => setState(() => _walkDaysChecked[i] = !_walkDaysChecked[i]),
+                    onTap: () {
+                      setState(() => _walkDaysChecked[i] = !_walkDaysChecked[i]);
+                      _saveSetting({'walkDays': _walkDaysChecked});
+                    },
                     child: Column(
                       children: [
                         Text(_weekDays[i][0], style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
@@ -1687,12 +2222,15 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     _walkTimer?.cancel();
     final addedSteps = (_walkSeconds * 1.7).round();
     final addedKcal = (_walkSeconds * 0.08).round().clamp(1, 500);
+    final addedMinutes = (_walkSeconds / 60).ceil();
     setState(() {
-      _todaySteps += addedSteps;
-      _burnedCalories += addedKcal;
-      _activeMinutes += (_walkSeconds / 60).ceil();
       _isWalking = false;
       _walkSeconds = 0;
+    });
+    _updateToday({
+      'steps': _todaySteps + addedSteps,
+      'burned': _burnedCalories + addedKcal,
+      'activeMin': _activeMinutes + addedMinutes,
     });
     _showToast('Walk saved! +$addedSteps steps, +$addedKcal kcal burned.');
   }
@@ -1714,6 +2252,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 value: _notificationsEnabled,
                 onChanged: (v) {
                   setState(() => _notificationsEnabled = v);
+                  _saveSetting({'notificationsEnabled': v});
                   _showToast(v ? 'Notifications enabled' : 'Notifications paused');
                 },
               ),
@@ -1721,7 +2260,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 secondary: const Icon(Icons.dark_mode_outlined),
                 title: const Text('Dark Mode', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 value: widget.isDarkMode,
-                onChanged: widget.onToggleDarkMode,
+                onChanged: _setDark,
               ),
               ListTile(
                 leading: const Icon(Icons.straighten),
@@ -1732,6 +2271,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     _useMetricWeight = !_useMetricWeight;
                     _useMetricHeight = !_useMetricHeight;
                   });
+                  _saveSetting({'useMetric': _useMetricWeight});
                   _showToast('Switched to ${_useMetricWeight ? "Metric" : "Imperial"} units');
                 },
               ),
@@ -1741,16 +2281,8 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 trailing: Text(_language, style: TextStyle(color: cs.primary, fontWeight: FontWeight.w700)),
                 onTap: () {
                   setState(() => _language = _language == 'English' ? 'العربية' : 'English');
+                  _saveSetting({'language': _language});
                   _showToast('Language preference set to $_language');
-                },
-              ),
-              SwitchListTile(
-                secondary: const Icon(Icons.watch_outlined),
-                title: const Text('Smartwatch Sync (Apple/WearOS)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                value: _smartwatchConnected,
-                onChanged: (v) {
-                  setState(() => _smartwatchConnected = v);
-                  _showToast(v ? 'Smartwatch connected & syncing' : 'Smartwatch disconnected');
                 },
               ),
               ListTile(
@@ -1763,16 +2295,12 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 leading: const Icon(Icons.privacy_tip_outlined),
                 title: const Text('Privacy & Data Security', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showToast('All health data is encrypted locally on your device'),
+                onTap: () => _showToast('Your health data is saved to your own account and is only visible to you'),
               ),
               ListTile(
                 leading: const Icon(Icons.logout, color: Color(0xFFFF4A01)),
                 title: const Text('Log Out', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFFFF4A01))),
-                onTap: () async {
-                  if (await _confirmDestructive('Log Out?', 'Are you sure you want to log out of NutriVerse?')) {
-                    _showToast('Logged out safely');
-                  }
-                },
+                onTap: _logout,
               ),
             ],
           ),
@@ -1808,7 +2336,12 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     );
   }
 
-  Widget _buildWeeklyBarChart({required List<int> values, required int maxVal, required Color color}) {
+  Widget _buildWeeklyBarChart({
+    required List<int> values,
+    required List<String> labels,
+    required int maxVal,
+    required Color color,
+  }) {
     return SizedBox(
       height: 82,
       child: Row(
@@ -1830,7 +2363,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 ),
               ),
               const SizedBox(height: 5),
-              Text(_weekDays[i], style: TextStyle(fontSize: 11, fontWeight: isToday ? FontWeight.w800 : FontWeight.w500)),
+              Text(labels[i], style: TextStyle(fontSize: 11, fontWeight: isToday ? FontWeight.w800 : FontWeight.w500)),
             ],
           );
         }),
@@ -1844,18 +2377,26 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   void _openEditPersonalDataSheet() {
     final formKey = GlobalKey<FormState>();
     final nameCtrl = TextEditingController(text: _fullName);
-    final ageCtrl = TextEditingController(text: '$_age');
-    final heightCtrl = TextEditingController(text: '${_heightCm.round()}');
-    final weightCtrl = TextEditingController(text: _weightKg.toStringAsFixed(1));
-    final goalWeightCtrl = TextEditingController(text: _goalWeightKg.toStringAsFixed(1));
+    final phoneCtrl = TextEditingController(text: _phone);
+    final ageCtrl = TextEditingController(text: _age?.toString() ?? '');
+    final heightCtrl = TextEditingController(text: _heightCm == null ? '' : '${_heightCm!.round()}');
+    final weightCtrl = TextEditingController(text: _weightKg?.toStringAsFixed(1) ?? '');
+    final goalWeightCtrl = TextEditingController(text: _goalWeightKg?.toStringAsFixed(1) ?? '');
     final budgetCtrl = TextEditingController(text: '${_weeklyBudget.round()}');
+    final stepGoalCtrl = TextEditingController(text: '$_stepGoal');
+    final waterGoalCtrl = TextEditingController(text: '$_waterGoal');
 
-    String gender = _gender;
+    String? gender = _gender;
     String goal = _primaryGoal;
     String activity = _activityLevel;
     String diet = _dietaryPref;
 
-    showModalBottomSheet(
+    String? range(String? v, double min, double max) {
+      final n = _tryNum(v);
+      return (n == null || n < min || n > max) ? 'Invalid' : null;
+    }
+
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -1874,7 +2415,14 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   TextFormField(
                     controller: nameCtrl,
                     decoration: const InputDecoration(labelText: 'Full Name', border: OutlineInputBorder()),
-                    validator: (v) => (v == null || v.trim().length < 2) ? 'Enter a valid name' : null,
+                    validator: Validators.fullName,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'Mobile Number', border: OutlineInputBorder()),
+                    validator: Validators.phone,
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -1884,7 +2432,8 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                           value: gender,
                           decoration: const InputDecoration(labelText: 'Gender', border: OutlineInputBorder()),
                           items: ['Female', 'Male'].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-                          onChanged: (v) => setSheetState(() => gender = v!),
+                          validator: (v) => v == null ? 'Select' : null,
+                          onChanged: (v) => setSheetState(() => gender = v),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -1894,7 +2443,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(labelText: 'Age', border: OutlineInputBorder()),
                           validator: (v) {
-                            final n = int.tryParse(v ?? '');
+                            final n = int.tryParse((v ?? '').trim());
                             return (n == null || n < 12 || n > 110) ? '12-110' : null;
                           },
                         ),
@@ -1907,36 +2456,27 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                       Expanded(
                         child: TextFormField(
                           controller: heightCtrl,
-                          keyboardType: TextInputType.number,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: const InputDecoration(labelText: 'Height (cm)', border: OutlineInputBorder()),
-                          validator: (v) {
-                            final n = double.tryParse(v ?? '');
-                            return (n == null || n < 100 || n > 240) ? 'Invalid' : null;
-                          },
+                          validator: (v) => range(v, 100, 240),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: TextFormField(
                           controller: weightCtrl,
-                          keyboardType: TextInputType.number,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: const InputDecoration(labelText: 'Weight (kg)', border: OutlineInputBorder()),
-                          validator: (v) {
-                            final n = double.tryParse(v ?? '');
-                            return (n == null || n < 30 || n > 250) ? 'Invalid' : null;
-                          },
+                          validator: (v) => range(v, 30, 250),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: TextFormField(
                           controller: goalWeightCtrl,
-                          keyboardType: TextInputType.number,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: const InputDecoration(labelText: 'Goal (kg)', border: OutlineInputBorder()),
-                          validator: (v) {
-                            final n = double.tryParse(v ?? '');
-                            return (n == null || n < 30 || n > 250) ? 'Invalid' : null;
-                          },
+                          validator: (v) => range(v, 30, 250),
                         ),
                       ),
                     ],
@@ -1981,6 +2521,29 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     controller: budgetCtrl,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: 'Weekly Food Budget (EGP)', border: OutlineInputBorder()),
+                    validator: (v) => range(v, 0, 1000000),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: stepGoalCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Daily steps goal', border: OutlineInputBorder()),
+                          validator: (v) => range(v, 1000, 50000),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFormField(
+                          controller: waterGoalCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Water goal (glasses)', border: OutlineInputBorder()),
+                          validator: (v) => range(v, 1, 30),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -1991,18 +2554,28 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                         child: FilledButton(
                           onPressed: () {
                             if (!formKey.currentState!.validate()) return;
+                            final newWeight = _tryNum(weightCtrl.text)!;
+                            final weightChanged = _weightKg == null || (_weightKg! - newWeight).abs() > 0.001;
                             setState(() {
-                              _fullName = nameCtrl.text.trim();
+                              _fullName = nameCtrl.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+                              _phone = Validators.normalizePhone(phoneCtrl.text) ?? _phone;
                               _gender = gender;
-                              _age = int.parse(ageCtrl.text);
-                              _heightCm = double.parse(heightCtrl.text);
-                              _weightKg = double.parse(weightCtrl.text);
-                              _goalWeightKg = double.parse(goalWeightCtrl.text);
+                              _age = int.parse(ageCtrl.text.trim());
+                              _heightCm = _tryNum(heightCtrl.text)!;
+                              _weightKg = newWeight;
+                              _goalWeightKg = _tryNum(goalWeightCtrl.text)!;
                               _primaryGoal = goal;
                               _activityLevel = activity;
                               _dietaryPref = diet;
-                              _weeklyBudget = double.tryParse(budgetCtrl.text) ?? _weeklyBudget;
+                              _weeklyBudget = _tryNum(budgetCtrl.text) ?? _weeklyBudget;
+                              _stepGoal = _tryNum(stepGoalCtrl.text)!.round();
+                              _waterGoal = _tryNum(waterGoalCtrl.text)!.round();
+                              if (weightChanged) _addWeightEntry(newWeight);
                             });
+                            _saveProfileFields();
+                            FirebaseAuth.instance.currentUser
+                                ?.updateDisplayName(_fullName)
+                                .catchError((Object _) {});
                             Navigator.pop(ctx);
                             _showToast('Profile & calorie targets updated!');
                           },
@@ -2021,29 +2594,30 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   }
 
   void _openAddWeightModal() {
-    final ctrl = TextEditingController(text: _weightKg.toStringAsFixed(1));
-    showDialog(
+    final ctrl = TextEditingController(text: _weightKg?.toStringAsFixed(1) ?? '');
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Add Weight Entry'),
         content: TextField(
           controller: ctrl,
-          keyboardType: TextInputType.number,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(labelText: 'Weight (kg)', border: OutlineInputBorder()),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
-              final val = double.tryParse(ctrl.text);
+              final val = _tryNum(ctrl.text);
               if (val == null || val < 30 || val > 250) {
                 _showToast('Enter a valid weight between 30-250 kg', isError: true);
                 return;
               }
               setState(() {
                 _weightKg = val;
-                _weightHistory.add(WeightEntry('Today', val));
+                _addWeightEntry(val);
               });
+              _saveSetting({'weightKg': val});
               Navigator.pop(ctx);
               _showToast('Weight logged & BMI recalculated!');
             },
@@ -2055,39 +2629,47 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   }
 
   void _openAddMeasurementModal() {
-    final waist = TextEditingController(text: '75');
-    final chest = TextEditingController(text: '92');
-    final hips = TextEditingController(text: '98');
-    final fat = TextEditingController(text: '26.0');
-    showDialog(
+    final waist = TextEditingController();
+    final chest = TextEditingController();
+    final hips = TextEditingController();
+    final fat = TextEditingController();
+    const numType = TextInputType.numberWithOptions(decimal: true);
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Log Body Measurements'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: waist, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Waist (cm)')),
-            TextField(controller: chest, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Chest (cm)')),
-            TextField(controller: hips, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Hips (cm)')),
-            TextField(controller: fat, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Body Fat (%)')),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: waist, keyboardType: numType, decoration: const InputDecoration(labelText: 'Waist (cm)')),
+              TextField(controller: chest, keyboardType: numType, decoration: const InputDecoration(labelText: 'Chest (cm)')),
+              TextField(controller: hips, keyboardType: numType, decoration: const InputDecoration(labelText: 'Hips (cm)')),
+              TextField(controller: fat, keyboardType: numType, decoration: const InputDecoration(labelText: 'Body Fat (%)')),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
+              final w = _tryNum(waist.text), c = _tryNum(chest.text), h = _tryNum(hips.text), f = _tryNum(fat.text);
+              if (w == null || c == null || h == null || f == null || w <= 0 || c <= 0 || h <= 0 || f <= 0 || f > 80) {
+                _showToast('Fill in all four measurements with valid numbers', isError: true);
+                return;
+              }
+              final ref = ProfileService.instance.newDoc('measurements');
+              final now = DateTime.now();
               setState(() {
-                _measurements.insert(
-                  0,
-                  BodyMeasurement(
-                    'Today',
-                    double.tryParse(waist.text) ?? 75,
-                    double.tryParse(chest.text) ?? 92,
-                    double.tryParse(hips.text) ?? 98,
-                    double.tryParse(fat.text) ?? 26,
-                  ),
-                );
+                _measurements.insert(0, BodyMeasurement(id: ref.id, at: now, waist: w, chest: c, hips: h, bodyFat: f));
               });
+              _save(() => ProfileService.instance.set(ref, {
+                    'at': Timestamp.fromDate(now),
+                    'waist': w,
+                    'chest': c,
+                    'hips': h,
+                    'bodyFat': f,
+                  }));
               Navigator.pop(ctx);
               _showToast('Measurements saved');
             },
@@ -2112,7 +2694,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     final notesCtrl = TextEditingController();
     String selected = presets.keys.first;
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -2142,15 +2724,25 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
               const SizedBox(height: 14),
               FilledButton(
                 onPressed: () {
+                  final ref = ProfileService.instance.newDoc('conditions');
+                  final cond = HealthCondition(
+                    id: ref.id,
+                    name: selected,
+                    since: '${DateTime.now().year}',
+                    notes: notesCtrl.text.trim(),
+                    nutritionTip: presets[selected]!,
+                  );
                   setState(() {
-                    _conditions.add(HealthCondition(
-                      name: selected,
-                      since: '2026',
-                      notes: notesCtrl.text.trim(),
-                      nutritionTip: presets[selected]!,
-                    ));
+                    _conditions.add(cond);
                     _dayMeals = _buildMealsForMode(_globalPlanMode);
                   });
+                  _save(() => ProfileService.instance.set(ref, {
+                        'name': cond.name,
+                        'since': cond.since,
+                        'notes': cond.notes,
+                        'nutritionTip': cond.nutritionTip,
+                        'createdAt': Timestamp.now(),
+                      }));
                   Navigator.pop(ctx);
                   _showToast('$selected added');
                 },
@@ -2167,7 +2759,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     final nameCtrl = TextEditingController();
     final doseCtrl = TextEditingController();
     final timeCtrl = TextEditingController(text: '08:00 AM');
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Add Medication'),
@@ -2184,14 +2776,21 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           FilledButton(
             onPressed: () {
               if (nameCtrl.text.trim().isEmpty) return;
-              setState(() {
-                _medications.add(Medication(
-                  id: DateTime.now().toString(),
-                  name: nameCtrl.text.trim(),
-                  dose: doseCtrl.text.trim().isEmpty ? '1 tab' : doseCtrl.text.trim(),
-                  time: timeCtrl.text.trim(),
-                ));
-              });
+              final ref = ProfileService.instance.newDoc('medications');
+              final med = Medication(
+                id: ref.id,
+                name: nameCtrl.text.trim(),
+                dose: doseCtrl.text.trim().isEmpty ? '1 tab' : doseCtrl.text.trim(),
+                time: timeCtrl.text.trim(),
+              );
+              setState(() => _medications.add(med));
+              _save(() => ProfileService.instance.set(ref, {
+                    'name': med.name,
+                    'dose': med.dose,
+                    'time': med.time,
+                    'reminderOn': true,
+                    'createdAt': Timestamp.now(),
+                  }));
               Navigator.pop(ctx);
               _showToast('Medication added & linked to Habits');
             },
@@ -2203,26 +2802,49 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   }
 
   void _openAddIndicatorModal(HealthIndicator ind) {
-    final ctrl = TextEditingController(text: ind.latestValue);
-    showDialog(
+    final isBp = ind.id == 'blood_pressure';
+    final ctrl = TextEditingController();
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Add ${ind.name} Reading'),
         content: TextField(
           controller: ctrl,
-          decoration: InputDecoration(labelText: 'Value (${ind.unit})', border: const OutlineInputBorder()),
+          keyboardType: isBp ? TextInputType.text : const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Value (${ind.unit})',
+            hintText: isBp ? 'e.g. 120/80' : null,
+            border: const OutlineInputBorder(),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
-              if (ctrl.text.trim().isEmpty) return;
-              final parsed = double.tryParse(ctrl.text.split('/').first) ?? ind.history.last;
+              final text = ctrl.text.trim();
+              double? parsed;
+              if (isBp) {
+                final m = RegExp(r'^(\d{2,3})\s*/\s*(\d{2,3})$').firstMatch(text);
+                parsed = m == null ? null : double.parse(m.group(1)!);
+                if (m != null) ctrl.text = '${m.group(1)}/${m.group(2)}';
+              } else {
+                parsed = _tryNum(text);
+              }
+              if (parsed == null || parsed <= 0) {
+                _showToast(isBp ? 'Enter it like 120/80' : 'Enter a valid number', isError: true);
+                return;
+              }
+              final value = isBp ? ctrl.text : text.replaceAll(',', '.');
               setState(() {
-                ind.latestValue = ctrl.text.trim();
-                ind.history.add(parsed);
+                ind.latestValue = value;
+                ind.history.add(parsed!);
                 if (ind.history.length > 7) ind.history.removeAt(0);
               });
+              _save(() => ProfileService.instance.update('indicators', ind.id, {
+                    'latestValue': value,
+                    'history': ind.history,
+                    'updatedAt': Timestamp.now(),
+                  }));
               Navigator.pop(ctx);
               _showToast('${ind.name} updated');
             },
@@ -2236,11 +2858,11 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   void _openAddFoodSheet(String mealType) {
     final nameCtrl = TextEditingController();
     final kcalCtrl = TextEditingController();
-    final pCtrl = TextEditingController(text: '20');
-    final cCtrl = TextEditingController(text: '30');
-    final fCtrl = TextEditingController(text: '10');
+    final pCtrl = TextEditingController();
+    final cCtrl = TextEditingController();
+    final fCtrl = TextEditingController();
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -2251,38 +2873,6 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('Add Food to $mealType', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _foodLogs.add(FoodLogItem(name: 'Scanned: Protein Bar', mealType: mealType, kcal: 220, protein: 20, carbs: 22, fats: 7));
-                      });
-                      Navigator.pop(ctx);
-                      _showToast('Barcode scanned: Protein Bar (+220 kcal)');
-                    },
-                    icon: const Icon(Icons.qr_code_scanner, size: 18),
-                    label: const Text('Scan Barcode'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _foodLogs.add(FoodLogItem(name: 'AI Photo: Chicken Wrap', mealType: mealType, kcal: 390, protein: 32, carbs: 38, fats: 12));
-                      });
-                      Navigator.pop(ctx);
-                      _showToast('Photo recognized: Chicken Wrap (+390 kcal)');
-                    },
-                    icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                    label: const Text('Photo AI'),
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 12),
             TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Food Name', border: OutlineInputBorder())),
             const SizedBox(height: 10),
@@ -2300,21 +2890,20 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
             const SizedBox(height: 14),
             FilledButton(
               onPressed: () {
-                final kcal = int.tryParse(kcalCtrl.text);
+                final kcal = int.tryParse(kcalCtrl.text.trim());
                 if (nameCtrl.text.trim().isEmpty || kcal == null || kcal <= 0) {
                   _showToast('Enter food name & valid calories', isError: true);
                   return;
                 }
-                setState(() {
-                  _foodLogs.add(FoodLogItem(
-                    name: nameCtrl.text.trim(),
-                    mealType: mealType,
-                    kcal: kcal,
-                    protein: int.tryParse(pCtrl.text) ?? 0,
-                    carbs: int.tryParse(cCtrl.text) ?? 0,
-                    fats: int.tryParse(fCtrl.text) ?? 0,
-                  ));
-                });
+                _addFoodLog(
+                  name: nameCtrl.text.trim(),
+                  mealType: mealType,
+                  kcal: kcal,
+                  protein: int.tryParse(pCtrl.text.trim()) ?? 0,
+                  carbs: int.tryParse(cCtrl.text.trim()) ?? 0,
+                  fats: int.tryParse(fCtrl.text.trim()) ?? 0,
+                  dateKey: _selectedDayKey,
+                );
                 Navigator.pop(ctx);
                 _showToast('Added ${nameCtrl.text.trim()} (+$kcal kcal)');
               },
@@ -2327,23 +2916,26 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   }
 
   void _openLogSleepModal() {
-    final ctrl = TextEditingController(text: _lastSleepHours.toStringAsFixed(1));
-    showDialog(
+    final ctrl = TextEditingController(text: _lastSleepHours?.toStringAsFixed(1) ?? '');
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Log Last Night\'s Sleep'),
         content: TextField(
           controller: ctrl,
-          keyboardType: TextInputType.number,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(labelText: 'Total Hours (e.g. 7.5)', border: OutlineInputBorder()),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
-              final h = double.tryParse(ctrl.text);
-              if (h == null || h <= 0 || h > 20) return;
-              setState(() => _lastSleepHours = h);
+              final h = _tryNum(ctrl.text);
+              if (h == null || h <= 0 || h > 20) {
+                _showToast('Enter hours between 0 and 20', isError: true);
+                return;
+              }
+              _updateToday({'sleepHours': h});
               Navigator.pop(ctx);
               _showToast('Logged ${h.toStringAsFixed(1)} hrs of sleep');
             },
@@ -2354,11 +2946,42 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     );
   }
 
+  void _openAddStepsModal() {
+    final ctrl = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Steps'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Steps to add', border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              final n = int.tryParse(ctrl.text.trim());
+              if (n == null || n <= 0 || n > 100000) {
+                _showToast('Enter a number of steps between 1 and 100000', isError: true);
+                return;
+              }
+              _updateToday({'steps': _todaySteps + n});
+              Navigator.pop(ctx);
+              _showToast('Added $n steps');
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openAddHabitModal() {
     final nameCtrl = TextEditingController();
     final targetCtrl = TextEditingController(text: '15 mins');
     final timeCtrl = TextEditingController(text: '06:00 PM');
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Add Custom Habit'),
@@ -2375,14 +2998,22 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           FilledButton(
             onPressed: () {
               if (nameCtrl.text.trim().isEmpty) return;
-              setState(() {
-                _customHabits.add(CustomHabit(
-                  name: nameCtrl.text.trim(),
-                  icon: Icons.star_outline,
-                  target: targetCtrl.text.trim(),
-                  time: timeCtrl.text.trim(),
-                ));
-              });
+              final ref = ProfileService.instance.newDoc('habits');
+              final habit = CustomHabit(
+                id: ref.id,
+                name: nameCtrl.text.trim(),
+                icon: Icons.star_outline,
+                target: targetCtrl.text.trim(),
+                time: timeCtrl.text.trim(),
+              );
+              setState(() => _customHabits.add(habit));
+              _save(() => ProfileService.instance.set(ref, {
+                    'name': habit.name,
+                    'target': habit.target,
+                    'time': habit.time,
+                    'reminderOn': true,
+                    'createdAt': Timestamp.now(),
+                  }));
               Navigator.pop(ctx);
               _showToast('Custom habit added!');
             },
@@ -2426,10 +3057,11 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
               onPressed: w.completed
                   ? null
                   : () {
-                      setState(() {
-                        w.completed = true;
-                        _burnedCalories += w.calories;
-                        _activeMinutes += w.durationMin;
+                      w.completed = true;
+                      _updateToday({
+                        'burned': _burnedCalories + w.calories,
+                        'activeMin': _activeMinutes + w.durationMin,
+                        'workoutsDone': _workouts.where((x) => x.completed).map((x) => x.id).toList(),
                       });
                       Navigator.pop(ctx);
                       _showToast('Workout completed! +${w.calories} kcal burned.');
@@ -2444,7 +3076,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   }
 
   void _openDoctorReportSheet() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => Padding(
@@ -2461,23 +3093,17 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Text(
-                'Patient: $_fullName ($_age yrs, $_gender)\n'
-                'Weight: ${_weightKg.toStringAsFixed(1)} kg | BMI: ${_bmi.toStringAsFixed(1)} ($_bmiCategory)\n'
-                'Conditions: ${_conditions.isEmpty ? "None" : _conditions.map((e) => e.name).join(", ")}\n'
-                'Medications: ${_medications.map((m) => "${m.name} ${m.dose}").join(", ")}\n'
-                'Avg Steps: $_todaySteps/day | Target: $_dailyCalorieTarget kcal/day',
-                style: const TextStyle(fontSize: 13, height: 1.5),
-              ),
+              child: Text(_doctorSummary(), style: const TextStyle(fontSize: 13, height: 1.5)),
             ),
             const SizedBox(height: 14),
             FilledButton.icon(
               onPressed: () {
+                Clipboard.setData(ClipboardData(text: _doctorSummary()));
                 Navigator.pop(ctx);
-                _showToast('Health summary exported & ready to share!');
+                _showToast('Health summary copied. Paste it into a message to share.');
               },
-              icon: const Icon(Icons.download),
-              label: const Text('Download / Share PDF'),
+              icon: const Icon(Icons.copy),
+              label: const Text('Copy Summary'),
             ),
           ],
         ),
@@ -2485,6 +3111,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     );
   }
 }
+
+/// Reads a number typed by the user; accepts "68,5" as well as "68.5".
+double? _tryNum(String? v) => double.tryParse((v ?? '').trim().replaceAll(',', '.'));
 
 // ============================================================================
 // CUSTOM PAINTERS (PROGRESS RING, WEIGHT LINE CHART, SPARKLINE)
