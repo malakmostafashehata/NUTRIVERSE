@@ -1,9 +1,13 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import 'login_screen.dart';
+import 'package:nutriverse/core/theme/app_theme.dart';
+import 'package:nutriverse/features/auth/screens/login_screen.dart';
+import 'package:nutriverse/features/presentation/screens/home_page.dart';
+import 'package:nutriverse/services/auth_service.dart';
 
+/// Splash: a plain brand-colour screen with the NUTRIVERSE wordmark.
+/// After a short pause it opens Home (already logged in) or Login.
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -11,54 +15,53 @@ class WelcomeScreen extends StatefulWidget {
   State<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends State<WelcomeScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnimation;
-
-  Timer? _timer;
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  static const _minimumShow = Duration(milliseconds: 2500);
 
   @override
   void initState() {
     super.initState();
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    );
-
-    _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
-
-    _controller.forward();
-
-    _timer = Timer(const Duration(seconds: 2), () {
-      if (!mounted) return;
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const LoginScreen()),
-      );
-    });
+    _continue();
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _controller.dispose();
-    super.dispose();
+  Future<void> _continue() async {
+    final pause = Future<void>.delayed(_minimumShow);
+    final user = await AuthService.instance.restoreSession();
+    await pause;
+    if (!mounted) return;
+
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 450),
+        pageBuilder: (_, _, _) =>
+            user == null ? const LoginScreen() : const HomePage(),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SizedBox.expand(
-        child: FadeTransition(
-          opacity: _fadeAnimation,
-          child: Image.asset(
-            'assets/images/logo.jpeg',
-            fit: BoxFit.cover,
-            width: double.infinity,
-            height: double.infinity,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF09130A),
+        body: Center(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 900),
+            curve: Curves.easeOut,
+            builder: (_, t, child) => Opacity(opacity: t, child: child),
+            child: const Text(
+              'NUTRIVERSE',
+              style: TextStyle(
+                color: const Color(0xFFFF4A01),
+                fontSize: 36,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 4,
+              ),
+            ),
           ),
         ),
       ),
