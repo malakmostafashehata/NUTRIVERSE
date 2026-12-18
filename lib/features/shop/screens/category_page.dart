@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
 import 'product_details_page.dart';
 
 class CategoryPage extends StatelessWidget {
@@ -16,43 +17,60 @@ class CategoryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F3E9),
+      backgroundColor: AppColors.cream,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF7F3E9),
+        backgroundColor: AppColors.cream,
         elevation: 0,
-        foregroundColor: const Color(0xFF557A46),
+        foregroundColor: AppColors.forest,
         title: Text(
           categoryName,
           style: const TextStyle(
+            color: AppColors.forest,
             fontWeight: FontWeight.bold,
           ),
         ),
       ),
-      body: StreamBuilder<QuerySnapshot>(
+      body: StreamBuilder<
+          QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
             .collection('products')
-            .where('categoryId', isEqualTo: categoryId)
-            .where('isAvailable', isEqualTo: true)
+            .where(
+              'categoryId',
+              isEqualTo: categoryId,
+            )
+            .where(
+              'isAvailable',
+              isEqualTo: true,
+            )
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
-              child: Text(
-                'Something went wrong:\n${snapshot.error}',
-                textAlign: TextAlign.center,
+              child: Padding(
+                padding:
+                    const EdgeInsets.all(20),
+                child: Text(
+                  'Something went wrong:\n${snapshot.error}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.orange,
+                  ),
+                ),
               ),
             );
           }
 
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState ==
+              ConnectionState.waiting) {
             return const Center(
               child: CircularProgressIndicator(
-                color: Color(0xFF557A46),
+                color: AppColors.forest,
               ),
             );
           }
 
-          final products = snapshot.data?.docs ?? [];
+          final products =
+              snapshot.data?.docs ?? [];
 
           if (products.isEmpty) {
             return const Center(
@@ -60,15 +78,18 @@ class CategoryPage extends StatelessWidget {
                 'No products available yet.',
                 style: TextStyle(
                   fontSize: 16,
-                  color: Colors.grey,
+                  color:
+                      AppColors.secondaryText,
                 ),
               ),
             );
           }
 
           return GridView.builder(
-            padding: const EdgeInsets.all(16),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            padding:
+                const EdgeInsets.all(16),
+            gridDelegate:
+                const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               crossAxisSpacing: 14,
               mainAxisSpacing: 14,
@@ -77,15 +98,24 @@ class CategoryPage extends StatelessWidget {
             itemCount: products.length,
             itemBuilder: (context, index) {
               final doc = products[index];
+              final product = {
+                ...doc.data(),
+                'id': doc.id,
+              };
 
-              final Map<String, dynamic> product =
-                  doc.data() as Map<String, dynamic>;
+              final String name =
+                  product['name'] ?? '';
 
-              final String name = product['name'] ?? '';
-              final String imageUrl = product['imageUrl'] ?? '';
+              final String imageUrl =
+                  product['imageUrl'] ?? '';
+
               final double price =
-                  (product['price'] ?? 0).toDouble();
-              final int calories = product['calories'] ?? 0;
+                  (product['price'] ?? 0)
+                      .toDouble();
+
+              final int calories =
+                  (product['calories'] ?? 0)
+                      .toInt();
 
               return _ProductCard(
                 product: product,
@@ -122,12 +152,14 @@ class _ProductCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius:
+            BorderRadius.circular(18),
         onTap: () {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => ProductDetailsPage(
+              builder: (context) =>
+                  ProductDetailsPage(
                 product: product,
               ),
             ),
@@ -135,21 +167,25 @@ class _ProductCard extends StatelessWidget {
         },
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
+            color: AppColors.white,
+            borderRadius:
+                BorderRadius.circular(18),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.08),
+                color: Colors.black
+                    .withOpacity(0.08),
                 blurRadius: 8,
-                offset: const Offset(0, 3),
+                offset:
+                    const Offset(0, 3),
               ),
             ],
           ),
-          clipBehavior: Clip.antiAlias,
+          clipBehavior:
+              Clip.antiAlias,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment:
+                CrossAxisAlignment.start,
             children: [
-              // IMAGE
               Expanded(
                 flex: 6,
                 child: SizedBox(
@@ -159,33 +195,40 @@ class _ProductCard extends StatelessWidget {
                           imageUrl,
                           fit: BoxFit.cover,
                           errorBuilder:
-                              (context, error, stackTrace) {
+                              (context,
+                                  error,
+                                  stackTrace) {
                             return Container(
-                              color: const Color(0xFFA9B99A),
-                              child: const Icon(
+                              color:
+                                  AppColors.sage,
+                              child:
+                                  const Icon(
                                 Icons.restaurant,
                                 size: 50,
-                                color: Colors.white,
+                                color:
+                                    AppColors.forest,
                               ),
                             );
                           },
                         )
                       : Container(
-                          color: const Color(0xFFA9B99A),
-                          child: const Icon(
+                          color:
+                              AppColors.sage,
+                          child:
+                              const Icon(
                             Icons.restaurant,
                             size: 50,
-                            color: Colors.white,
+                            color:
+                                AppColors.forest,
                           ),
                         ),
                 ),
               ),
-
-              // PRODUCT INFO
               Expanded(
                 flex: 4,
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding:
+                      const EdgeInsets.all(12),
                   child: Column(
                     crossAxisAlignment:
                         CrossAxisAlignment.start,
@@ -193,60 +236,76 @@ class _ProductCard extends StatelessWidget {
                       Text(
                         name,
                         maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        overflow:
+                            TextOverflow.ellipsis,
+                        style:
+                            const TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF557A46),
+                          fontWeight:
+                              FontWeight.bold,
+                          color:
+                              AppColors.forest,
                         ),
                       ),
-
                       const SizedBox(height: 6),
-
                       Row(
                         children: [
                           const Icon(
-                            Icons.local_fire_department,
+                            Icons
+                                .local_fire_department,
                             size: 15,
-                            color: Color(0xFFE7A36D),
+                            color:
+                                AppColors.peach,
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(
+                            width: 4,
+                          ),
                           Text(
                             '$calories kcal',
-                            style: const TextStyle(
+                            style:
+                                const TextStyle(
                               fontSize: 12,
-                              color: Colors.grey,
+                              color: AppColors
+                                  .secondaryText,
                             ),
                           ),
                         ],
                       ),
-
                       const Spacer(),
-
                       Row(
                         mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
+                            MainAxisAlignment
+                                .spaceBetween,
                         children: [
                           Text(
                             '${price.toStringAsFixed(0)} EGP',
-                            style: const TextStyle(
+                            style:
+                                const TextStyle(
                               fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFE7A36D),
+                              fontWeight:
+                                  FontWeight.bold,
+                              color:
+                                  AppColors.peach,
                             ),
                           ),
-
                           Container(
                             width: 32,
                             height: 32,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF557A46),
+                            decoration:
+                                BoxDecoration(
+                              color:
+                                  AppColors.forest,
                               borderRadius:
-                                  BorderRadius.circular(10),
+                                  BorderRadius
+                                      .circular(
+                                10,
+                              ),
                             ),
-                            child: const Icon(
+                            child:
+                                const Icon(
                               Icons.arrow_forward,
-                              color: Colors.white,
+                              color:
+                                  AppColors.white,
                               size: 18,
                             ),
                           ),

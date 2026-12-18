@@ -1,66 +1,358 @@
 import 'package:flutter/material.dart';
 
-class Citrus {
-  static const bloodOrange = Color(0xFFFF4A01);
-  static const tangerine = Color(0xFFFF8B00);
-  static const leaf = Color(0xFF396C03);
-  static const lime = Color(0xFFD8D92E);
-  static const lemon = Color(0xFFFFD900);
-  static const deepLeaf = Color(0xFF173319);
-  static const ink = Color(0xFF14220C);
+import 'app_colors.dart';
+
+class AppTheme {
+  AppTheme._();
+
+  // ============================================================
+  // LIGHT THEME
+  // ============================================================
+
+  static ThemeData get lightTheme {
+    return _buildTheme(Brightness.light);
+  }
+
+  // ============================================================
+  // DARK THEME
+  // ============================================================
+
+  static ThemeData get darkTheme {
+    return _buildTheme(Brightness.dark);
+  }
+
+  // ============================================================
+  // THEME BUILDER
+  // ============================================================
+
+  static ThemeData _buildTheme(Brightness brightness) {
+    final bool isDark = brightness == Brightness.dark;
+
+    final Color background =
+        isDark ? const Color(0xFF17200F) : Citrus.cream;
+
+    final Color surface =
+        isDark ? const Color(0xFF202A17) : Citrus.white;
+
+    final Color text =
+        isDark ? Citrus.cream : Citrus.ink;
+
+    final Color secondaryText =
+        isDark ? const Color(0xFFB9B9AE) : Citrus.secondaryText;
+
+    final Color border =
+        isDark ? const Color(0xFF39422F) : Citrus.border;
+
+    return ThemeData(
+      useMaterial3: true,
+
+      // ========================================================
+      // GENERAL
+      // ========================================================
+
+      brightness: brightness,
+      scaffoldBackgroundColor: background,
+      primaryColor: Citrus.forest,
+
+      colorScheme: ColorScheme(
+        brightness: brightness,
+
+        primary: Citrus.forest,
+        onPrimary: Citrus.white,
+
+        secondary: Citrus.tangerine,
+        onSecondary: Citrus.white,
+
+        tertiary: Citrus.lemon,
+        onTertiary: Citrus.ink,
+
+        error: Citrus.bloodOrange,
+        onError: Citrus.white,
+
+        surface: surface,
+        onSurface: text,
+
+        surfaceContainerHighest:
+            isDark ? const Color(0xFF303A26) : Citrus.lightGreen,
+
+        onSurfaceVariant: secondaryText,
+
+        outline: border,
+        outlineVariant: border,
+
+        inverseSurface: text,
+        onInverseSurface: background,
+        inversePrimary: Citrus.sage,
+
+        scrim: Colors.black54,
+      ),
+
+      // ========================================================
+      // TYPOGRAPHY
+      // ========================================================
+
+      fontFamily: 'Inter',
+
+      textTheme: TextTheme(
+        bodyLarge: TextStyle(
+          color: text,
+        ),
+        bodyMedium: TextStyle(
+          color: text,
+        ),
+        bodySmall: TextStyle(
+          color: secondaryText,
+        ),
+        titleLarge: TextStyle(
+          color: text,
+          fontWeight: FontWeight.w800,
+        ),
+        titleMedium: TextStyle(
+          color: text,
+          fontWeight: FontWeight.w700,
+        ),
+        titleSmall: TextStyle(
+          color: text,
+          fontWeight: FontWeight.w700,
+        ),
+        headlineLarge: TextStyle(
+          color: text,
+          fontWeight: FontWeight.w900,
+        ),
+        headlineMedium: TextStyle(
+          color: text,
+          fontWeight: FontWeight.w900,
+        ),
+        headlineSmall: TextStyle(
+          color: text,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+
+      // ========================================================
+      // APP BAR
+      // ========================================================
+
+      appBarTheme: AppBarTheme(
+        backgroundColor: background,
+        foregroundColor: text,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+      ),
+
+      // ========================================================
+      // ELEVATED BUTTONS
+      // ========================================================
+
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Citrus.forest,
+          foregroundColor: Citrus.white,
+
+          minimumSize: const Size(0, 50),
+
+          padding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 14,
+          ),
+
+          elevation: 0,
+
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+
+      // ========================================================
+      // FILLED BUTTONS
+      // ========================================================
+
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: Citrus.forest,
+          foregroundColor: Citrus.white,
+
+          minimumSize: const Size(0, 50),
+
+          padding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 14,
+          ),
+
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+
+      // ========================================================
+      // OUTLINED BUTTONS
+      // ========================================================
+
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Citrus.forest,
+
+          side: const BorderSide(
+            color: Citrus.forest,
+            width: 1.5,
+          ),
+
+          minimumSize: const Size(0, 50),
+
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+
+      // ========================================================
+      // TEXT BUTTONS
+      // ========================================================
+
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: Citrus.forest,
+        ),
+      ),
+
+      // ========================================================
+      // CARDS
+      // ========================================================
+
+      cardTheme: CardThemeData(
+        color: surface,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: border,
+          ),
+        ),
+      ),
+
+      // ========================================================
+      // INPUT FIELDS
+      // ========================================================
+
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surface,
+
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 15,
+        ),
+
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(
+            color: border,
+          ),
+        ),
+
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(
+            color: border,
+          ),
+        ),
+
+        focusedBorder: const OutlineInputBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(12),
+          ),
+          borderSide: BorderSide(
+            color: Citrus.forest,
+            width: 2,
+          ),
+        ),
+
+        hintStyle: TextStyle(
+          color: secondaryText,
+        ),
+      ),
+
+      // ========================================================
+      // DIVIDERS
+      // ========================================================
+
+      dividerTheme: DividerThemeData(
+        color: border,
+        thickness: 1,
+      ),
+
+      // ========================================================
+      // PROGRESS INDICATORS
+      // ========================================================
+
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: Citrus.forest,
+      ),
+
+      // ========================================================
+      // ICONS
+      // ========================================================
+
+      iconTheme: const IconThemeData(
+        color: Citrus.forest,
+      ),
+
+      // ========================================================
+      // CHECKBOX
+      // ========================================================
+
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith<Color?>(
+          (states) {
+            if (states.contains(WidgetState.selected)) {
+              return Citrus.forest;
+            }
+
+            return null;
+          },
+        ),
+      ),
+
+      // ========================================================
+      // SWITCH
+      // ========================================================
+
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith<Color?>(
+          (states) {
+            if (states.contains(WidgetState.selected)) {
+              return Citrus.forest;
+            }
+
+            return null;
+          },
+        ),
+        trackColor: WidgetStateProperty.resolveWith<Color?>(
+          (states) {
+            if (states.contains(WidgetState.selected)) {
+              return Citrus.lightGreen;
+            }
+
+            return null;
+          },
+        ),
+      ),
+    );
+  }
 }
 
-ThemeData buildTheme(Brightness b) {
-  final dark = b == Brightness.dark;
-  final bg = dark ? const Color(0xFF09130A) : const Color(0xFFF5F7EE);
-  final card = dark ? const Color(0xFF122214) : Colors.white;
-  final soft = dark ? const Color(0xFF1C301D) : const Color(0xFFECF1DC);
-  final line = dark ? const Color(0xFF263D27) : const Color(0xFFE2E8D0);
-  final scheme = ColorScheme.fromSeed(seedColor: Citrus.leaf, brightness: b).copyWith(
-    primary: dark ? Citrus.lime : Citrus.leaf,
-    onPrimary: dark ? Citrus.ink : Colors.white,
-    secondary: Citrus.tangerine,
-    surface: card,
-    surfaceContainerHighest: soft,
-    outlineVariant: line,
-  );
-  RoundedRectangleBorder round(double r, [BorderSide side = BorderSide.none]) =>
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(r), side: side);
-  OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: c, width: w));
-  const label = TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5);
-  return ThemeData(
-    useMaterial3: true,
-    colorScheme: scheme,
-    scaffoldBackgroundColor: bg,
-    appBarTheme: AppBarTheme(
-      backgroundColor: bg,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      titleTextStyle: TextStyle(color: scheme.onSurface, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -0.5),
-    ),
-    cardTheme: CardThemeData(color: card, elevation: 0, shape: round(24, BorderSide(color: line))),
-    filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-            backgroundColor: Citrus.tangerine, foregroundColor: Citrus.ink, minimumSize: const Size(64, 50), textStyle: label, shape: round(16))),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(minimumSize: const Size(64, 50), textStyle: label, side: BorderSide(color: line), shape: round(16))),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(textStyle: label)),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: soft,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      border: field(line),
-      enabledBorder: field(line),
-      focusedBorder: field(scheme.primary, 2),
-    ),
-    chipTheme: ChipThemeData(backgroundColor: card, side: BorderSide(color: line), shape: const StadiumBorder()),
-    navigationBarTheme: NavigationBarThemeData(
-        height: 68, backgroundColor: card, elevation: 0, indicatorColor: scheme.primary.withAlpha(45)),
-    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: round(16)),
-    bottomSheetTheme: BottomSheetThemeData(backgroundColor: card, showDragHandle: false, shape: round(28)),
-    dialogTheme: DialogThemeData(backgroundColor: card, shape: round(28)),
-    dividerTheme: DividerThemeData(color: line),
-  );
+
+/// Global theme builder used by main.dart.
+///
+/// Keeping this function means existing code such as
+/// buildTheme(Brightness.light) continues to work.
+ThemeData buildTheme(Brightness brightness) {
+  return brightness == Brightness.light
+      ? AppTheme.lightTheme
+      : AppTheme.darkTheme;
 }

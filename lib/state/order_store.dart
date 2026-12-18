@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -6,11 +8,12 @@ import '../data/products.dart';
 class OrderLine {
   final Product product;
   final int qty;
+
   const OrderLine(this.product, this.qty);
+
   double get total => product.price * qty;
 }
 
-/// One placed order, kept in memory as a record.
 class OrderRecord {
   final String id;
   final DateTime placedAt;
@@ -19,7 +22,7 @@ class OrderRecord {
   final String when;
   final String name;
   final String phone;
-  final String address; // empty for pickup
+  final String address;
   final LatLng? point;
   final String notes;
   final double subtotal;
@@ -47,32 +50,459 @@ class OrderRecord {
   });
 
   double get change => paidWith - total;
-  int get itemCount => lines.fold(0, (a, l) => a + l.qty);
+
+  int get itemCount {
+    return lines.fold(
+      0,
+      (sum, line) => sum + line.qty,
+    );
+  }
 }
 
 class OrderStore extends ChangeNotifier {
   final List<OrderRecord> orders = [];
+
+  final FirebaseFirestore _firestore =
+      FirebaseFirestore.instance;
+
+  final FirebaseAuth _auth =
+      FirebaseAuth.instance;
+
   int _next = 1001;
 
-  String nextId() => 'NV-${_next++}';
-
-  void add(OrderRecord o) {
-    orders.insert(0, o); // newest first
-    notifyListeners();
+  OrderStore() {
+    loadOrders();
   }
 
-  void remove(OrderRecord o) {
-    orders.remove(o);
-    notifyListeners();
+  String nextId() {
+    return 'NV-${_next++}';
   }
+
+  User? get _currentUser {
+    return _auth.currentUser;
+  }
+
+  CollectionReference<Map<String, dynamic>>
+      get _ordersCollection {
+    return _firestore.collection('orders');
+  }
+
+  // ============================================================
+  // ADD ORDER
+  // ============================================================
+
+  Future<bool> add(OrderRecord order) async {
+    final user = _currentUser;
+
+    if (user == null) {
+      debugPrint(
+        'ORDER ERROR: No Firebase user is currently signed in.',
+      );
+      return false;
+    }
+
+    try {
+      final data = <String, dynamic>{
+        'orderId': order.id,
+        'userId': user.uid,
+
+        'name': order.name,
+        'phone': order.phone,
+
+        'delivery': order.delivery,
+        'when': order.when,
+
+        'address': order.address,
+        'notes': order.notes,
+
+        'subtotal': order.subtotal,
+        'deliveryFee': order.fee,
+        'total': order.total,
+
+        'paymentMethod': order.visa ? 'Visa' : 'Cash',
+        'paidWith': order.paidWith,
+        'change': order.change,
+
+        'status': 'pending',
+
+        'placedAt': Timestamp.fromDate(
+          order.placedAt,
+        ),
+
+        'latitude': order.point?.latitude,
+        'longitude': order.point?.longitude,
+
+        'items': [
+          for (final line in order.lines)
+            {
+              'productId': line.product.id,
+              'productName': line.product.name,
+              'price': line.product.price,
+              'quantity': line.qty,
+              'itemTotal': line.total,
+            },
+        ],
+      };
+
+      await _ordersCollection
+          .doc(order.id)
+          .set(data);
+
+      orders.insert(0, order);
+      notifyListeners();
+
+      debugPrint(
+        'ORDER SAVED SUCCESSFULLY: ${order.id}',
+      );
+
+      return true;
+    } on FirebaseException catch (e) {
+      debugPrint(
+        'FIREBASE ORDER ERROR\n'
+        'Code: ${e.code}\n'
+        'Message: ${e.message}',
+      );
+
+      return false;
+    } catch (e) {
+      debugPrint(
+        'ORDER ERROR: $e',
+      );
+
+      return false;
+    }
+  }
+
+  // ============================================================
+  // LOAD ORDERS
+  // ============================================================
+
+  Future<void> loadOrders() async {
+    final user = _currentUser;
+
+    if (user == null) {
+      debugPrint(
+        'LOAD ORDERS: No signed-in user.',
+      );
+      return;
+    }
+
+    try {
+      final snapshot = await _ordersCollection
+          .where(
+            'userId',
+            isEqualTo: user.uid,
+          )
+          .get();
+
+      final loaded = <OrderRecord>[];
+
+      for (final doc in snapshot.docs) {
+        try {
+          final data = doc.data();
+
+          // ----------------------------------------------------
+          // ITEMS
+          // ----------------------------------------------------
+
+          final rawItems = data['items'];
+
+          final items = rawItems is List
+              ? rawItems
+              : <dynamic>[];
+
+          final lines = <OrderLine>[];
+
+          for (final rawItem in items) {
+            if (rawItem is! Map) {
+              continue;
+            }
+
+            final productId =
+                rawItem['productId']?.toString();
+
+            if (productId == null ||
+                productId.isEmpty) {
+              continue;
+            }
+
+            final quantity =
+                rawItem['quantity'] is num
+                    ? (rawItem['quantity'] as num).toInt()
+                    : 1;
+
+            Product? product;
+
+            for (final p in products) {
+              if (p.id == productId) {
+                product = p;
+                break;
+              }
+            }
+
+            if (product != null) {
+              lines.add(
+                OrderLine(
+                  product,
+                  quantity > 0 ? quantity : 1,
+                ),
+              );
+            }
+          }
+
+          // ----------------------------------------------------
+          // DATE
+          // ----------------------------------------------------
+
+          final timestamp = data['placedAt'];
+
+          DateTime placedAt;
+
+          if (timestamp is Timestamp) {
+            placedAt = timestamp.toDate();
+          } else if (timestamp is DateTime) {
+            placedAt = timestamp;
+          } else {
+            placedAt = DateTime.now();
+          }
+
+          // ----------------------------------------------------
+          // LOCATION
+          // ----------------------------------------------------
+
+          final latitude =
+              data['latitude'] is num
+                  ? (data['latitude'] as num).toDouble()
+                  : null;
+
+          final longitude =
+              data['longitude'] is num
+                  ? (data['longitude'] as num).toDouble()
+                  : null;
+
+          LatLng? point;
+
+          if (latitude != null &&
+              longitude != null) {
+            point = LatLng(
+              latitude,
+              longitude,
+            );
+          }
+
+          // ----------------------------------------------------
+          // SAFE VALUES
+          // ----------------------------------------------------
+
+          final delivery =
+              data['delivery'] is bool
+                  ? data['delivery'] as bool
+                  : false;
+
+          final paymentMethod =
+              data['paymentMethod']?.toString() ?? 'Cash';
+
+          final visa =
+              paymentMethod.toLowerCase() == 'visa';
+
+          final subtotal =
+              data['subtotal'] is num
+                  ? (data['subtotal'] as num).toDouble()
+                  : 0.0;
+
+          final fee =
+              data['deliveryFee'] is num
+                  ? (data['deliveryFee'] as num).toDouble()
+                  : 0.0;
+
+          final total =
+              data['total'] is num
+                  ? (data['total'] as num).toDouble()
+                  : 0.0;
+
+          final paidWith =
+              data['paidWith'] is num
+                  ? (data['paidWith'] as num).toDouble()
+                  : 0.0;
+
+          // ----------------------------------------------------
+          // CREATE ORDER
+          // ----------------------------------------------------
+
+          final order = OrderRecord(
+            id: data['orderId']?.toString() ?? doc.id,
+            placedAt: placedAt,
+            lines: lines,
+
+            delivery: delivery,
+
+            when:
+                data['when']?.toString() ??
+                    'As soon as possible',
+
+            name:
+                data['name']?.toString() ?? '',
+
+            phone:
+                data['phone']?.toString() ?? '',
+
+            address:
+                data['address']?.toString() ?? '',
+
+            point: point,
+
+            notes:
+                data['notes']?.toString() ?? '',
+
+            subtotal: subtotal,
+            fee: fee,
+            total: total,
+            paidWith: paidWith,
+            visa: visa,
+          );
+
+          loaded.add(order);
+        } catch (e) {
+          debugPrint(
+            'SKIPPED INVALID ORDER ${doc.id}: $e',
+          );
+        }
+      }
+
+      // --------------------------------------------------------
+      // SORT NEWEST FIRST
+      // --------------------------------------------------------
+
+      loaded.sort(
+        (a, b) => b.placedAt.compareTo(
+          a.placedAt,
+        ),
+      );
+
+      orders
+        ..clear()
+        ..addAll(loaded);
+
+      // --------------------------------------------------------
+      // UPDATE NEXT ORDER NUMBER
+      // --------------------------------------------------------
+
+      for (final order in loaded) {
+        final number = int.tryParse(
+          order.id.replaceFirst('NV-', ''),
+        );
+
+        if (number != null &&
+            number >= _next) {
+          _next = number + 1;
+        }
+      }
+
+      notifyListeners();
+
+      debugPrint(
+        'ORDERS LOADED: ${loaded.length}',
+      );
+    } on FirebaseException catch (e) {
+      debugPrint(
+        'FIREBASE LOAD ERROR\n'
+        'Code: ${e.code}\n'
+        'Message: ${e.message}',
+      );
+    } catch (e) {
+      debugPrint(
+        'LOAD ORDERS ERROR: $e',
+      );
+    }
+  }
+
+  // ============================================================
+  // DELETE ORDER
+  // ============================================================
+
+  Future<bool> remove(OrderRecord order) async {
+    final user = _currentUser;
+
+    if (user == null) {
+      debugPrint(
+        'DELETE ORDER ERROR: No signed-in user.',
+      );
+      return false;
+    }
+
+    try {
+      await _ordersCollection
+          .doc(order.id)
+          .delete();
+
+      orders.remove(order);
+      notifyListeners();
+
+      debugPrint(
+        'ORDER DELETED: ${order.id}',
+      );
+
+      return true;
+    } on FirebaseException catch (e) {
+      debugPrint(
+        'FIREBASE DELETE ERROR\n'
+        'Code: ${e.code}\n'
+        'Message: ${e.message}',
+      );
+
+      return false;
+    } catch (e) {
+      debugPrint(
+        'DELETE ORDER ERROR: $e',
+      );
+
+      return false;
+    }
+  }
+
+  // ============================================================
+  // RESTORE ORDER
+  // ============================================================
+
+  Future<bool> restore(
+    int index,
+    OrderRecord order,
+  ) async {
+    final success = await add(order);
+
+    if (!success) {
+      return false;
+    }
+
+    final currentIndex =
+        orders.indexOf(order);
+
+    if (currentIndex != -1 &&
+        index >= 0 &&
+        index < orders.length &&
+        currentIndex != index) {
+      orders.removeAt(currentIndex);
+
+      final safeIndex =
+          index.clamp(0, orders.length);
+
+      orders.insert(
+        safeIndex,
+        order,
+      );
+
+      notifyListeners();
+    }
+
+    return true;
+  }
+
+  // ============================================================
+  // CLEAR LOCAL ORDERS
+  // ============================================================
 
   void clear() {
     orders.clear();
-    notifyListeners();
-  }
-
-  void restore(int index, OrderRecord o) {
-    orders.insert(index.clamp(0, orders.length), o);
     notifyListeners();
   }
 }

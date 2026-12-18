@@ -1,10 +1,10 @@
-
 import 'package:flutter/material.dart';
 
 import 'package:nutriverse/data/products.dart';
 import 'package:nutriverse/state/cart_store.dart';
 import 'package:nutriverse/state/shell.dart';
 import 'package:nutriverse/core/theme/app_theme.dart';
+import 'package:nutriverse/core/theme/app_colors.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -33,8 +33,15 @@ class _HomePageState extends State<HomePage> {
 
   String get _greeting {
     final h = DateTime.now().hour;
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
+
+    if (h < 12) {
+      return 'Good morning';
+    }
+
+    if (h < 17) {
+      return 'Good afternoon';
+    }
+
     return 'Good evening';
   }
 
@@ -45,7 +52,8 @@ class _HomePageState extends State<HomePage> {
       final inCategory =
           _category == 'all' || p.categoryId == _category;
 
-      final inSearch = q.isEmpty ||
+      final inSearch =
+          q.isEmpty ||
           p.name.toLowerCase().contains(q) ||
           p.description.toLowerCase().contains(q);
 
@@ -53,27 +61,12 @@ class _HomePageState extends State<HomePage> {
     }).toList();
   }
 
-  void _handleNavigation(int index) => tabIndex.value = index;
+  void _handleNavigation(int index) {
+    tabIndex.value = index;
+  }
 
   void _add(Product p) {
-    final ok = cart.add(p);
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            ok ? '${p.name} added' : 'Only ${p.stock} of ${p.name} in stock',
-          ),
-          duration: const Duration(milliseconds: 1600),
-          action: ok
-              ? SnackBarAction(
-                  label: 'View cart',
-                  onPressed: () => _handleNavigation(4),
-                )
-              : null,
-        ),
-      );
+    cart.add(p);
   }
 
   @override
@@ -96,7 +89,10 @@ class _HomePageState extends State<HomePage> {
               padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [cs.primary, Citrus.leaf],
+                  colors: [
+                    cs.primary,
+                    Citrus.leaf,
+                  ],
                 ),
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -126,21 +122,29 @@ class _HomePageState extends State<HomePage> {
                 isLabelVisible: cart.count > 0,
                 label: Text('${cart.count}'),
                 backgroundColor: Citrus.tangerine,
-                child: const Icon(Icons.shopping_bag_outlined),
+                child: const Icon(
+                  Icons.shopping_bag_outlined,
+                ),
               ),
             ),
           ),
           const SizedBox(width: 4),
         ],
       ),
-
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 540),
+          constraints: const BoxConstraints(
+            maxWidth: 540,
+          ),
           child: ListenableBuilder(
             listenable: cart,
             builder: (context, _) => ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              padding: const EdgeInsets.fromLTRB(
+                16,
+                4,
+                16,
+                24,
+              ),
               children: [
                 Text(
                   _greeting,
@@ -163,19 +167,24 @@ class _HomePageState extends State<HomePage> {
 
                 TextField(
                   controller: _search,
-                  onChanged: (v) => setState(() => _query = v.trim()),
+                  onChanged: (v) {
+                    setState(() => _query = v.trim());
+                  },
                   decoration: InputDecoration(
-                    hintText: 'Search meals, snacks, drinks',
+                    hintText:
+                        'Search meals, snacks, drinks',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _query.isEmpty
                         ? null
                         : IconButton(
                             tooltip: 'Clear',
                             icon: const Icon(Icons.close),
-                            onPressed: () => setState(() {
-                              _search.clear();
-                              _query = '';
-                            }),
+                            onPressed: () {
+                              setState(() {
+                                _search.clear();
+                                _query = '';
+                              });
+                            },
                           ),
                   ),
                 ),
@@ -191,7 +200,10 @@ class _HomePageState extends State<HomePage> {
 
                 if (browsing) ...[
                   const SizedBox(height: 22),
-                  _title('High-protein picks', 'Top macros on the menu'),
+                  _title(
+                    'High-protein picks',
+                    'Top macros on the menu',
+                  ),
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 232,
@@ -209,15 +221,19 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 22),
 
                 _title(
-                  browsing ? 'Popular right now' : 'Results',
-                  '${list.length} ${list.length == 1 ? 'item' : 'items'}',
+                  browsing
+                      ? 'Popular right now'
+                      : 'Results',
+                  '${list.length} '
+                      '${list.length == 1 ? 'item' : 'items'}',
                 ),
 
                 const SizedBox(height: 10),
 
                 if (list.isEmpty)
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 36),
+                    padding:
+                        EdgeInsets.symmetric(vertical: 36),
                     child: Column(
                       children: [
                         CircleAvatar(
@@ -238,7 +254,9 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ),
                         SizedBox(height: 6),
-                        Text('Try another dish or category.'),
+                        Text(
+                          'Try another dish or category.',
+                        ),
                       ],
                     ),
                   )
@@ -249,7 +267,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
-
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -260,17 +277,27 @@ class _HomePageState extends State<HomePage> {
                 : SafeArea(
                     top: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(
+                        16,
+                        8,
+                        16,
+                        8,
+                      ),
                       child: FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: Citrus.bloodOrange,
+                          backgroundColor:
+                              Citrus.bloodOrange,
                           foregroundColor: Colors.white,
-                          minimumSize: const Size.fromHeight(56),
+                          minimumSize:
+                              const Size.fromHeight(56),
                         ),
-                        onPressed: () => _handleNavigation(4),
+                        onPressed: () =>
+                            _handleNavigation(4),
                         child: Text(
-                          '${cart.count} ${cart.count == 1 ? 'item' : 'items'}'
-                          '  •  View cart  •  ${cart.total.round()} EGP',
+                          '${cart.count} '
+                          '${cart.count == 1 ? 'item' : 'items'}'
+                          '  •  View cart  •  '
+                          '${cart.total.round()} EGP',
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w900,
@@ -293,7 +320,10 @@ class _HomePageState extends State<HomePage> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Citrus.lemon, Citrus.tangerine],
+          colors: [
+            Citrus.lemon,
+            Citrus.tangerine,
+          ],
         ),
         boxShadow: [
           BoxShadow(
@@ -304,12 +334,15 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
       child: DefaultTextStyle(
-        style: const TextStyle(color: Citrus.ink),
+        style: const TextStyle(
+          color: Citrus.ink,
+        ),
         child: Row(
           children: [
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment:
+                    CrossAxisAlignment.start,
                 children: [
                   const Text(
                     'FRESH & HIGH PROTEIN',
@@ -321,7 +354,8 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Fuel your day\nthe smart way',
+                    'Fuel your day\n'
+                    'the smart way',
                     style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.w900,
@@ -339,11 +373,18 @@ class _HomePageState extends State<HomePage> {
                     style: FilledButton.styleFrom(
                       backgroundColor: Citrus.ink,
                       foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 44),
+                      minimumSize:
+                          const Size(0, 44),
                     ),
-                    onPressed: () =>
-                        setState(() => _category = 'healthy_meals'),
-                    icon: const Icon(Icons.arrow_forward, size: 18),
+                    onPressed: () {
+                      setState(
+                        () => _category = 'healthy_meals',
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.arrow_forward,
+                      size: 18,
+                    ),
                     iconAlignment: IconAlignment.end,
                     label: const Text('Order a meal'),
                   ),
@@ -372,9 +413,12 @@ class _HomePageState extends State<HomePage> {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _categories.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) =>
+            const SizedBox(width: 8),
         itemBuilder: (_, i) {
-          final (id, label, icon) = _categories[i];
+          final (id, label, icon) =
+              _categories[i];
+
           final selected = _category == id;
 
           return ChoiceChip(
@@ -384,28 +428,40 @@ class _HomePageState extends State<HomePage> {
             avatar: Icon(
               icon,
               size: 18,
-              color: selected ? Citrus.ink : null,
+              color: selected
+                  ? Citrus.ink
+                  : null,
             ),
             label: Text(
               label,
               style: TextStyle(
                 fontWeight: FontWeight.w700,
-                color: selected ? Citrus.ink : null,
+                color: selected
+                    ? Citrus.ink
+                    : null,
               ),
             ),
-            onSelected: (_) => setState(() => _category = id),
+            onSelected: (_) {
+              setState(() => _category = id);
+            },
           );
         },
       ),
     );
   }
 
-  Widget _title(String text, String sub) {
-    final muted =
-        Theme.of(context).colorScheme.onSurface.withAlpha(140);
+  Widget _title(
+    String text,
+    String sub,
+  ) {
+    final muted = Theme.of(context)
+        .colorScheme
+        .onSurface
+        .withAlpha(140);
 
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment:
+          CrossAxisAlignment.end,
       children: [
         Expanded(
           child: Text(
@@ -418,49 +474,64 @@ class _HomePageState extends State<HomePage> {
         ),
         Text(
           sub,
-          style: TextStyle(fontSize: 12, color: muted),
+          style: TextStyle(
+            fontSize: 12,
+            color: muted,
+          ),
         ),
       ],
     );
   }
 
-  Widget _image(String url, double w, double h, {double radius = 20}) =>
-      ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: Image.network(
-          url,
+  Widget _image(
+    String url,
+    double w,
+    double h, {
+    double radius = 20,
+  }) {
+    return ClipRRect(
+      borderRadius:
+          BorderRadius.circular(radius),
+      child: Image.network(
+        url,
+        width: w,
+        height: h,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Container(
           width: w,
           height: h,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => Container(
-            width: w,
-            height: h,
-            color: Citrus.lime,
-            child: const Icon(
-              Icons.restaurant,
-              color: Citrus.ink,
-            ),
+          color: Citrus.lime,
+          child: const Icon(
+            Icons.restaurant,
+            color: Citrus.ink,
           ),
         ),
-      );
+      ),
+    );
+  }
 
-  Widget _pill(String text) => Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 9,
-          vertical: 4,
+  Widget _pill(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 9,
+        vertical: 4,
+      ),
+      decoration: BoxDecoration(
+        color: Theme.of(context)
+            .colorScheme
+            .surfaceContainerHighest,
+        borderRadius:
+            BorderRadius.circular(10),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
         ),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      );
+      ),
+    );
+  }
 
   Widget _pickCard(Product p) {
     return SizedBox(
@@ -468,7 +539,8 @@ class _HomePageState extends State<HomePage> {
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
           children: [
             SizedBox(
               height: 130,
@@ -478,7 +550,8 @@ class _HomePageState extends State<HomePage> {
                   Image.network(
                     p.imageUrl,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Container(
+                    errorBuilder: (_, _, _) =>
+                        Container(
                       color: Citrus.lime,
                       child: const Icon(
                         Icons.restaurant,
@@ -490,13 +563,15 @@ class _HomePageState extends State<HomePage> {
                     left: 8,
                     top: 8,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
+                      padding:
+                          const EdgeInsets.symmetric(
                         horizontal: 9,
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: Citrus.lemon,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius:
+                            BorderRadius.circular(10),
                       ),
                       child: Text(
                         '${p.protein} g protein',
@@ -521,14 +596,22 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              padding:
+                  const EdgeInsets.fromLTRB(
+                12,
+                10,
+                12,
+                10,
+              ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment:
+                    CrossAxisAlignment.start,
                 children: [
                   Text(
                     p.name,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow:
+                        TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                     ),
@@ -536,7 +619,8 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(height: 2),
                   Text(
                     '${p.calories} kcal',
-                    style: const TextStyle(fontSize: 12),
+                    style:
+                        const TextStyle(fontSize: 12),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -557,20 +641,29 @@ class _HomePageState extends State<HomePage> {
 
   Widget _row(Product p) {
     final qty = cart.items[p] ?? 0;
-    final muted =
-        Theme.of(context).colorScheme.onSurface.withAlpha(150);
+
+    final muted = Theme.of(context)
+        .colorScheme
+        .onSurface
+        .withAlpha(150);
 
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
           children: [
-            _image(p.imageUrl, 88, 88),
+            _image(
+              p.imageUrl,
+              88,
+              88,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment:
+                    CrossAxisAlignment.start,
                 children: [
                   Text(
                     p.name,
@@ -582,7 +675,8 @@ class _HomePageState extends State<HomePage> {
                   Text(
                     p.description,
                     maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    overflow:
+                        TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
                       color: muted,
@@ -593,8 +687,12 @@ class _HomePageState extends State<HomePage> {
                     spacing: 6,
                     runSpacing: 4,
                     children: [
-                      _pill('${p.calories} kcal'),
-                      _pill('${p.protein} g protein'),
+                      _pill(
+                        '${p.calories} kcal',
+                      ),
+                      _pill(
+                        '${p.protein} g protein',
+                      ),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -604,35 +702,48 @@ class _HomePageState extends State<HomePage> {
                         child: Text(
                           '${p.price.round()} EGP',
                           style: const TextStyle(
-                            color: Citrus.tangerine,
-                            fontWeight: FontWeight.w900,
+                            color:
+                                Citrus.tangerine,
+                            fontWeight:
+                                FontWeight.w900,
                           ),
                         ),
                       ),
                       if (qty > 0) ...[
                         IconButton(
                           tooltip: 'Decrease',
-                          onPressed: () => cart.decrease(p),
+                          onPressed: () =>
+                              cart.decrease(p),
                           icon: const Icon(
-                            Icons.remove_circle_outline,
+                            Icons
+                                .remove_circle_outline,
                           ),
                         ),
                         Text(
                           '$qty',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
+                          style:
+                              const TextStyle(
+                            fontWeight:
+                                FontWeight.w900,
                           ),
                         ),
                         IconButton(
                           tooltip: 'Increase',
-                          onPressed: qty < p.stock ? () => _add(p) : null,
-                          icon: const Icon(Icons.add_circle),
+                          onPressed: qty < p.stock
+                              ? () => _add(p)
+                              : null,
+                          icon: const Icon(
+                            Icons.add_circle,
+                          ),
                         ),
                       ] else
                         IconButton.filled(
-                          tooltip: 'Add ${p.name}',
+                          tooltip:
+                              'Add ${p.name}',
                           onPressed: () => _add(p),
-                          icon: const Icon(Icons.add),
+                          icon: const Icon(
+                            Icons.add,
+                          ),
                         ),
                     ],
                   ),

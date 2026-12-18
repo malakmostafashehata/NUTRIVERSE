@@ -1,217 +1,642 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-import 'category_page.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../state/cart_store.dart';
+import 'product_details_page.dart';
 
-class ShopMenuScreen extends StatelessWidget {
+class ShopMenuScreen extends StatefulWidget {
   const ShopMenuScreen({super.key});
 
-  static const Color forestGreen = Color(0xFF557A46);
-  static const Color cream = Color(0xFFF7F3E9);
+  @override
+  State<ShopMenuScreen> createState() => _ShopMenuScreenState();
+}
+
+class _ShopMenuScreenState extends State<ShopMenuScreen> {
+  String _selectedCategoryId = 'all';
+
+  final List<Map<String, String>> _categories = [
+    {
+      'id': 'all',
+      'name': 'All',
+    },
+    {
+      'id': 'healthy_meals',
+      'name': 'Healthy Meals',
+    },
+    {
+      'id': 'healthy_snacks',
+      'name': 'Healthy Snacks',
+    },
+    {
+      'id': 'smoothies_juices',
+      'name': 'Smoothies & Juices',
+    },
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: cream,
+      backgroundColor: AppColors.cream,
 
       appBar: AppBar(
-        backgroundColor: cream,
+        backgroundColor: AppColors.cream,
+        foregroundColor: AppColors.darkText,
         elevation: 0,
+
         title: const Text(
           'Shop',
           style: TextStyle(
-            color: forestGreen,
-            fontSize: 26,
             fontWeight: FontWeight.bold,
+            color: AppColors.darkText,
           ),
         ),
+
+        actions: [
+          IconButton(
+            onPressed: () {
+              // No message.
+            },
+            tooltip: 'Cart',
+            icon: const Icon(
+              Icons.shopping_cart_outlined,
+              color: AppColors.forest,
+              size: 27,
+            ),
+          ),
+
+          const SizedBox(width: 8),
+        ],
       ),
 
-      body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('categories')
-            .where('isActive', isEqualTo: true)
-            .snapshots(),
+      body: Column(
+        children: [
+          _buildCategoryNavigation(),
 
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(
-                color: forestGreen,
-              ),
-            );
-          }
+          const SizedBox(height: 8),
 
-          if (snapshot.hasError) {
-            return Center(
-              child: Text(
-                'Error: ${snapshot.error}',
-              ),
-            );
-          }
+          Expanded(
+            child: _buildProducts(),
+          ),
+        ],
+      ),
+    );
+  }
 
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return const Center(
-              child: Text(
-                'No categories available.',
-                style: TextStyle(
-                  color: forestGreen,
-                  fontSize: 16,
-                ),
-              ),
-            );
-          }
+  Widget _buildCategoryNavigation() {
+    return SizedBox(
+      height: 52,
 
-          final categories = snapshot.data!.docs;
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16,
+        ),
 
-          return ListView.builder(
-            padding: const EdgeInsets.all(20),
-            itemCount: categories.length,
+        scrollDirection: Axis.horizontal,
 
-            itemBuilder: (context, index) {
-              final category = categories[index];
+        itemCount: _categories.length,
 
-              final data =
-                  category.data() as Map<String, dynamic>;
+        separatorBuilder: (context, index) {
+          return const SizedBox(width: 8);
+        },
 
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 20),
+        itemBuilder: (context, index) {
+          final category = _categories[index];
 
-                child: CategoryCard(
-                  categoryId: category.id,
-                  name: data['name'] ?? '',
-                  imageUrl: data['imageUrl'] ?? '',
-                ),
-              );
+          final categoryId = category['id']!;
+          final categoryName = category['name']!;
+
+          final isSelected =
+              _selectedCategoryId == categoryId;
+
+          return GestureDetector(
+            onTap: () {
+              setState(() {
+                _selectedCategoryId = categoryId;
+              });
             },
+
+            child: AnimatedContainer(
+              duration: const Duration(
+                milliseconds: 200,
+              ),
+
+              padding: const EdgeInsets.symmetric(
+                horizontal: 17,
+              ),
+
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? AppColors.forest
+                    : AppColors.white,
+
+                borderRadius:
+                    BorderRadius.circular(25),
+
+                border: Border.all(
+                  color: isSelected
+                      ? AppColors.forest
+                      : AppColors.border,
+                ),
+              ),
+
+              child: Center(
+                child: Text(
+                  categoryName,
+
+                  style: TextStyle(
+                    color: isSelected
+                        ? AppColors.white
+                        : AppColors.forest,
+
+                    fontSize: 12,
+
+                    fontWeight:
+                        FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
           );
         },
       ),
     );
   }
-}
 
-class CategoryCard extends StatelessWidget {
-  final String categoryId;
-  final String name;
-  final String imageUrl;
+  Widget _buildProducts() {
+    return StreamBuilder<
+        QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('products')
+          .where(
+            'isAvailable',
+            isEqualTo: true,
+          )
+          .snapshots(),
 
-  const CategoryCard({
-    super.key,
-    required this.categoryId,
-    required this.name,
-    required this.imageUrl,
-  });
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Text(
+              'Something went wrong.',
+              style: TextStyle(
+                color: AppColors.darkText,
+              ),
+            ),
+          );
+        }
 
-  static const Color forestGreen = Color(0xFF557A46);
+        if (snapshot.connectionState ==
+            ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(
+              color: AppColors.forest,
+            ),
+          );
+        }
 
-  @override
-  Widget build(BuildContext context) {
+        final documents =
+            snapshot.data?.docs ?? [];
+
+        final products = documents.where((doc) {
+          final data = doc.data();
+
+          if (_selectedCategoryId == 'all') {
+            return true;
+          }
+
+          return data['categoryId'] ==
+              _selectedCategoryId;
+        }).toList();
+
+        if (products.isEmpty) {
+          return _buildEmptyState();
+        }
+
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  20,
+                  12,
+                  20,
+                  15,
+                ),
+
+                child: Text(
+                  _selectedCategoryName,
+
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(
+                        color:
+                            AppColors.darkText,
+                        fontWeight:
+                            FontWeight.bold,
+                      ),
+                ),
+              ),
+            ),
+
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                12,
+                0,
+                12,
+                25,
+              ),
+
+              sliver: SliverGrid(
+                delegate:
+                    SliverChildBuilderDelegate(
+                  (context, index) {
+                    final product =
+                        products[index];
+
+                    return _buildProductCard(
+                      product,
+                    );
+                  },
+
+                  childCount: products.length,
+                ),
+
+                gridDelegate:
+                    const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 0.62,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  String get _selectedCategoryName {
+    final category =
+        _categories.firstWhere(
+      (category) =>
+          category['id'] ==
+          _selectedCategoryId,
+      orElse: () => _categories.first,
+    );
+
+    return category['name']!;
+  }
+
+  Widget _buildProductCard(
+    QueryDocumentSnapshot<
+            Map<String, dynamic>>
+        product,
+  ) {
+    final data = product.data();
+
+    final String name =
+        data['name'] as String? ?? 'Product';
+
+    final String imageUrl =
+        data['imageUrl'] as String? ?? '';
+
+    final String description =
+        data['description'] as String? ?? '';
+
+    final double price =
+        (data['price'] as num?)?.toDouble() ?? 0;
+
+    final int stock =
+        (data['stock'] as num?)?.toInt() ?? 0;
+
     return GestureDetector(
       onTap: () {
         Navigator.push(
           context,
+
           MaterialPageRoute(
-            builder: (_) => CategoryPage(
-              categoryId: categoryId,
-              categoryName: name,
+            builder: (context) =>
+                ProductDetailsPage(
+              product: data,
             ),
           ),
         );
       },
 
       child: Container(
-        height: 190,
-
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
+          color: AppColors.white,
 
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.08),
-              blurRadius: 12,
-              offset: const Offset(0, 5),
-            ),
-          ],
+          borderRadius:
+              BorderRadius.circular(14),
+
+          border: Border.all(
+            color: AppColors.border,
+          ),
         ),
 
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
+        child: Column(
+          crossAxisAlignment:
+              CrossAxisAlignment.start,
 
-          child: Stack(
-            fit: StackFit.expand,
+          children: [
+            // PRODUCT IMAGE
+            SizedBox(
+              height: 125,
+              width: double.infinity,
 
-            children: [
-              Image.network(
-                imageUrl,
-                fit: BoxFit.cover,
-
-                errorBuilder: (
-                  context,
-                  error,
-                  stackTrace,
-                ) {
-                  return Container(
-                    color: const Color(0xFFA9B99A),
-                    child: const Icon(
-                      Icons.restaurant,
-                      size: 60,
-                      color: forestGreen,
-                    ),
-                  );
-                },
-              ),
-
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withOpacity(0.65),
-                    ],
-                  ),
+              child: ClipRRect(
+                borderRadius:
+                    const BorderRadius.vertical(
+                  top: Radius.circular(14),
                 ),
+
+                child: imageUrl.isNotEmpty
+                    ? Image.network(
+                        imageUrl,
+
+                        width:
+                            double.infinity,
+
+                        height: 125,
+
+                        fit: BoxFit.cover,
+
+                        errorBuilder:
+                            (
+                          context,
+                          error,
+                          stackTrace,
+                        ) {
+                          return _buildImagePlaceholder();
+                        },
+                      )
+                    : _buildImagePlaceholder(),
               ),
+            ),
 
-              Positioned(
-                left: 20,
-                right: 20,
-                bottom: 18,
+            // PRODUCT INFORMATION
+            Expanded(
+              child: Padding(
+                padding:
+                    const EdgeInsets.fromLTRB(
+                  8,
+                  8,
+                  8,
+                  9,
+                ),
 
-                child: Row(
+                child: Column(
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
+
                   children: [
-                    Expanded(
-                      child: Text(
-                        name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 23,
-                          fontWeight: FontWeight.bold,
+                    Text(
+                      name,
+
+                      maxLines: 2,
+
+                      overflow:
+                          TextOverflow.ellipsis,
+
+                      style:
+                          const TextStyle(
+                        color:
+                            AppColors.darkText,
+                        fontSize: 12,
+                        fontWeight:
+                            FontWeight.bold,
+                      ),
+                    ),
+
+                    const SizedBox(height: 4),
+
+                    if (description.isNotEmpty)
+                      Text(
+                        description,
+
+                        maxLines: 2,
+
+                        overflow:
+                            TextOverflow.ellipsis,
+
+                        style:
+                            const TextStyle(
+                          color: AppColors
+                              .secondaryText,
+                          fontSize: 9,
+                          height: 1.2,
                         ),
                       ),
-                    ),
 
-                    Container(
-                      padding: const EdgeInsets.all(10),
+                    const Spacer(),
 
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.9),
-                        shape: BoxShape.circle,
-                      ),
+                    Row(
+                      mainAxisAlignment:
+                          MainAxisAlignment
+                              .spaceBetween,
 
-                      child: const Icon(
-                        Icons.arrow_forward_ios,
-                        size: 18,
-                        color: forestGreen,
-                      ),
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${price.toStringAsFixed(0)} EGP',
+
+                            overflow:
+                                TextOverflow
+                                    .ellipsis,
+
+                            style:
+                                const TextStyle(
+                              color:
+                                  AppColors.forest,
+                              fontSize: 11,
+                              fontWeight:
+                                  FontWeight.bold,
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(
+                          width: 4,
+                        ),
+
+                        // ADD TO CART BUTTON
+                        GestureDetector(
+                          onTap: stock <= 0
+                              ? null
+                              : () {
+                                  final cartProduct =
+                                      Product(
+                                    id: product.id,
+                                    name: name,
+                                    price: price,
+                                    imageUrl:
+                                        imageUrl,
+                                    description:
+                                        description,
+                                    stock: stock,
+                                    calories:
+                                        (data['calories']
+                                                    as num?)
+                                                ?.toInt() ??
+                                            0,
+                                    protein:
+                                        (data['protein']
+                                                    as num?)
+                                                ?.toInt() ??
+                                            0,
+                                    carbs:
+                                        (data['carbs']
+                                                    as num?)
+                                                ?.toInt() ??
+                                            0,
+                                    fats:
+                                        (data['fats']
+                                                    as num?)
+                                                ?.toInt() ??
+                                            0,
+                                    ingredients:
+                                        data['ingredients']
+                                                is List
+                                            ? List<String>.from(
+                                                data[
+                                                    'ingredients'],
+                                              )
+                                            : [],
+                                    tags:
+                                        data['tags']
+                                                is List
+                                            ? List<String>.from(
+                                                data[
+                                                    'tags'],
+                                              )
+                                            : [],
+                                  );
+
+                                  cart.add(
+                                    cartProduct,
+                                  );
+                                },
+
+                          child: Container(
+                            height: 25,
+                            width: 25,
+
+                            decoration:
+                                BoxDecoration(
+                              color: AppColors
+                                  .lightGreen,
+
+                              borderRadius:
+                                  BorderRadius
+                                      .circular(8),
+                            ),
+
+                            child: Icon(
+                              Icons.add_rounded,
+
+                              color:
+                                  stock > 0
+                                      ? AppColors
+                                          .forest
+                                      : AppColors
+                                          .secondaryText,
+
+                              size: 17,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImagePlaceholder() {
+    return Container(
+      width: double.infinity,
+      height: 125,
+
+      color: AppColors.lightGreen,
+
+      child: const Center(
+        child: Icon(
+          Icons.restaurant_rounded,
+          color: AppColors.forest,
+          size: 32,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(30),
+
+        child: Column(
+          mainAxisAlignment:
+              MainAxisAlignment.center,
+
+          children: [
+            Container(
+              padding:
+                  const EdgeInsets.all(20),
+
+              decoration:
+                  const BoxDecoration(
+                color:
+                    AppColors.lightGreen,
+                shape: BoxShape.circle,
+              ),
+
+              child: const Icon(
+                Icons.search_off_rounded,
+                color: AppColors.forest,
+                size: 40,
+              ),
+            ),
+
+            const SizedBox(height: 18),
+
+            Text(
+              'No products found',
+
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(
+                    color:
+                        AppColors.darkText,
+                    fontWeight:
+                        FontWeight.bold,
+                  ),
+            ),
+
+            const SizedBox(height: 6),
+
+            const Text(
+              'There are no products in this category yet.',
+
+              textAlign:
+                  TextAlign.center,
+
+              style: TextStyle(
+                color:
+                    AppColors.secondaryText,
+                fontSize: 12,
+              ),
+            ),
+          ],
         ),
       ),
     );

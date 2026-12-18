@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/products.dart';
 import '../state/cart_store.dart';
 import '../core/theme/app_theme.dart';
+import '../core/theme/app_colors.dart';
 import '../state/shell.dart';
 
 class CartPage extends StatelessWidget {
