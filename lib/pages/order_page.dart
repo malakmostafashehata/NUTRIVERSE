@@ -6,7 +6,6 @@ import '../data/products.dart';
 import '../state/cart_store.dart';
 import '../state/order_store.dart';
 import '../state/shell.dart';
-import '../core/theme/app_theme.dart';
 import '../core/theme/app_colors.dart';
 import 'location_picker_page.dart';
 

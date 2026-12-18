@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'package:nutriverse/core/theme/app_theme.dart';
 import 'package:nutriverse/core/theme/app_colors.dart';
 import 'package:nutriverse/core/validators.dart';
 import 'package:nutriverse/features/presentation/screens/main_shell.dart';
@@ -197,7 +196,9 @@ class _PasswordFieldState extends State<PasswordField> {
         prefixIcon: const Icon(Icons.lock_outline),
         suffixIcon: IconButton(
           tooltip: _hidden ? 'Show password' : 'Hide password',
-          icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+          icon: Icon(
+            _hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          ),
           onPressed: () => setState(() => _hidden = !_hidden),
         ),
       ),
@@ -261,6 +262,7 @@ class LoadingButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FilledButton(
+      style: FilledButton.styleFrom(backgroundColor: Citrus.tangerine),
       onPressed: loading ? null : onPressed,
       child: loading
           ? const SizedBox(

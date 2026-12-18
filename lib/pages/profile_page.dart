@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import '../core/theme/app_theme.dart';
-import '../core/theme/app_colors.dart'; // <-- ده اللي ناقص
-import '../state/shell.dart';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pedometer/pedometer.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -22,6 +19,7 @@ import '../services/profile_service.dart';
 import '../state/cart_store.dart';
 import '../state/order_store.dart';
 import '../core/theme/app_theme.dart';
+import '../core/theme/app_colors.dart';
 import '../state/shell.dart';
 import 'cart_page.dart';
 
@@ -215,7 +213,8 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
 
   // --- 8. Settings State ---
   bool _notificationsEnabled = true;
-  String _language = 'English';
+  Timer? _dayWatch;
+  String _loadedDayKey = '';
 
   // ==========================================================================
   // TODAY'S NUMBERS (read from the `days` map, written with _updateToday)
@@ -268,26 +267,46 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     super.initState();
     _dayMeals = _buildMealsForMode(_globalPlanMode);
     _scrollController.addListener(_onScroll);
+    _dayWatch = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _checkNewDay(),
+    );
     _loadAll();
   }
 
   @override
   void dispose() {
     _walkTimer?.cancel();
+    _dayWatch?.cancel();
     _scrollController.dispose();
     _pedoSub?.cancel();
-    if (_pedoDirty) {
-      final d = _days[_todayKey];
-      if (d != null) {
-        ProfileService.instance
+    try {
+      final svc = ProfileService.instance;
+      if (_pedoDirty) {
+        final d = _days[_todayKey];
+        if (d != null) {
+          svc
+              .saveDay(_todayKey, {
+                'stepBase': d['stepBase'],
+                'stepOffset': d['stepOffset'],
+                'lastCounter': d['lastCounter'],
+                'pedoSteps': d['pedoSteps'],
+              })
+              .catchError((Object _) {});
+        }
+      }
+      // A walk that was still running is saved, not lost.
+      if (_walkSeconds > 0) {
+        final kcal = (_walkSeconds * 0.08).round().clamp(1, 500);
+        svc
             .saveDay(_todayKey, {
-              'stepBase': d['stepBase'],
-              'stepOffset': d['stepOffset'],
-              'lastCounter': d['lastCounter'],
-              'pedoSteps': d['pedoSteps'],
+              'burned': _burnedCalories + kcal,
+              'activeMin': _activeMinutes + (_walkSeconds / 60).ceil(),
             })
             .catchError((Object _) {});
       }
+    } catch (_) {
+      // Signed out already: nothing to save.
     }
     super.dispose();
   }
@@ -466,7 +485,16 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   // ==========================================================================
   // STEP SENSOR + REMINDERS
   // ==========================================================================
+  bool get _isPhone =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
   Future<void> _startPedometer() async {
+    if (!_isPhone) {
+      if (mounted) setState(() => _pedoStatus = 'unavailable');
+      return;
+    }
     try {
       var status = await Permission.activityRecognition.status;
       if (!status.isGranted)
@@ -512,11 +540,8 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     var base = (day['stepBase'] as num?)?.toInt();
     var offset = (day['stepOffset'] as num?)?.toInt() ?? 0;
     if (base == null) {
-      // Carry on from the last reading of yesterday, so steps taken between
-      // that reading and now are not lost.
-      final prevLast = (_days[dayKey(_daysAgo(1))]?['lastCounter'] as num?)
-          ?.toInt();
-      base = (prevLast != null && prevLast <= counter) ? prevLast : counter;
+      // First reading of the day: start counting from here.
+      base = counter;
     } else if (counter < base) {
       // The phone restarted, so its counter started again from zero.
       offset = (day['pedoSteps'] as num?)?.toInt() ?? 0;
@@ -597,7 +622,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       }
     }
     try {
-      if (ask && items.isNotEmpty) {
+      if (ask && items.isNotEmpty && _isPhone) {
         final ok = await NotificationService.instance.requestPermission();
         if (!ok && mounted) {
           _showToast(
@@ -639,7 +664,21 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     _loadAll();
   }
 
+  /// If the app stays open past midnight, load the new day.
+  void _checkNewDay() {
+    if (!mounted || _loading || _loadedDayKey == _todayKey) return;
+    _selectedDayOffset = 0;
+    _loadAll();
+  }
+
+  /// "yyyy-MM-dd" of this week's Monday.
+  String _mondayKey() {
+    final n = DateTime.now();
+    return dayKey(DateTime(n.year, n.month, n.day - (n.weekday - 1)));
+  }
+
   Future<void> _loadAll() async {
+    _loadedDayKey = _todayKey;
     try {
       final svc = ProfileService.instance;
       final since = dayKey(_daysAgo(59));
@@ -689,11 +728,21 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       _useMetricWeight = (p['useMetric'] as bool?) ?? true;
       _useMetricHeight = _useMetricWeight;
       _notificationsEnabled = (p['notificationsEnabled'] as bool?) ?? true;
-      _language = (p['language'] as String?) ?? 'English';
       _walkWeekIdx = ((p['walkWeekIdx'] as num?)?.toInt() ?? 0).clamp(0, 3);
       final walk = p['walkDays'];
-      if (walk is List && walk.length == 7) {
+      if (walk is List &&
+          walk.length == 7 &&
+          p['walkWeekStart'] == _mondayKey()) {
         _walkDaysChecked = walk.map((e) => e == true).toList();
+      } else {
+        // A new week starts with an empty plan.
+        _walkDaysChecked = List<bool>.filled(7, false);
+        if (walk is List && walk.any((e) => e == true)) {
+          _saveSetting({
+            'walkDays': _walkDaysChecked,
+            'walkWeekStart': _mondayKey(),
+          });
+        }
       }
       _allergies
         ..clear()
@@ -949,6 +998,42 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     );
   }
 
+  /// A planned meal counts as eaten when it is in today's food log.
+  bool _isEaten(PlannedMeal m) {
+    final type = m.slot == 'Snack' ? 'Snacks' : m.slot;
+    return _todayLogs.any((f) => f.name == m.title && f.mealType == type);
+  }
+
+  Future<void> _deleteWeight(WeightEntry e) async {
+    if (!await _confirmDestructive(
+      'Delete weight entry?',
+      '${e.date} • ${_formatWeight(e.kg)}',
+    ))
+      return;
+    final wasLatest =
+        _weightHistory.isNotEmpty && identical(e, _weightHistory.last);
+    setState(() {
+      _weightHistory.remove(e);
+      if (wasLatest && _weightHistory.isNotEmpty)
+        _weightKg = _weightHistory.last.kg;
+    });
+    _save(() => ProfileService.instance.delete('weights', e.id));
+    if (wasLatest && _weightHistory.isNotEmpty)
+      _saveSetting({'weightKg': _weightKg});
+    _showToast('Weight entry deleted');
+  }
+
+  Future<void> _deleteMeasurement(BodyMeasurement m) async {
+    if (!await _confirmDestructive(
+      'Delete measurements?',
+      'Remove the entry from ${m.date}?',
+    ))
+      return;
+    setState(() => _measurements.remove(m));
+    _save(() => ProfileService.instance.delete('measurements', m.id));
+    _showToast('Measurements deleted');
+  }
+
   void _removeFood(FoodLogItem item) {
     setState(() => _foodLogs.remove(item));
     _save(() => ProfileService.instance.delete('foodLogs', item.id));
@@ -1187,7 +1272,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
             slot: 'Breakfast',
             mode: mode,
             title: 'Spinach Feta Egg Omelette',
-            subtitle: 'From Recipes • 12 min prep',
+            subtitle: '12 min prep',
             kcal: 380,
             protein: 28,
             carbs: 16,
@@ -1198,7 +1283,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
             slot: 'Lunch',
             mode: mode,
             title: 'Mediterranean Chickpea Bowl',
-            subtitle: 'From Recipes • 20 min prep',
+            subtitle: '20 min prep',
             kcal: 530,
             protein: 26,
             carbs: 64,
@@ -1209,7 +1294,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
             slot: 'Dinner',
             mode: mode,
             title: 'Garlic Herb Turkey Meatballs',
-            subtitle: 'From Recipes • 25 min prep',
+            subtitle: '25 min prep',
             kcal: 480,
             protein: 42,
             carbs: 34,
@@ -1220,7 +1305,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
             slot: 'Snack',
             mode: mode,
             title: 'Cottage Cheese & Cucumber',
-            subtitle: 'From Recipes • 5 min prep',
+            subtitle: '5 min prep',
             kcal: 190,
             protein: 18,
             carbs: 12,
@@ -1808,6 +1893,24 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                       ),
                     ),
                   ),
+                ..._weightHistory.reversed
+                    .take(5)
+                    .map(
+                      (e) => ListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${e.date} • ${_formatWeight(e.kg)}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Delete entry',
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          onPressed: () => _deleteWeight(e),
+                        ),
+                      ),
+                    ),
                 const Divider(height: 24),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1832,28 +1935,27 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
                 ..._measurements
-                    .take(2)
+                    .take(5)
                     .map(
-                      (m) => Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              m.date,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                            Text(
-                              'Waist ${m.waist.round()}cm • Chest ${m.chest.round()}cm • Hips ${m.hips.round()}cm • Fat ${m.bodyFat}%',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
+                      (m) => ListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          'Waist ${m.waist.round()}cm • Chest ${m.chest.round()}cm • Hips ${m.hips.round()}cm • Fat ${m.bodyFat}%',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          m.date,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Delete entry',
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          onPressed: () => _deleteMeasurement(m),
                         ),
                       ),
                     ),
@@ -1989,6 +2091,12 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                                   ),
                               ],
                             ),
+                          ),
+                          IconButton(
+                            tooltip: 'Edit',
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            onPressed: () =>
+                                _openAddConditionSheet(existing: c),
                           ),
                           IconButton(
                             icon: const Icon(Icons.close, size: 18),
@@ -2915,7 +3023,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                           ? cs.surfaceContainerHighest.withAlpha(110)
                           : cs.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(14),
-                      border: meal.eaten
+                      border: _isEaten(meal)
                           ? Border.all(color: cs.primary, width: 1.5)
                           : null,
                     ),
@@ -3010,28 +3118,11 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                                   visualDensity: VisualDensity.compact,
                                 ),
                               ),
-                            if (meal.mode == PlanMode.cookOwn)
-                              OutlinedButton.icon(
-                                onPressed: () => _showToast(
-                                  'Opening "${meal.title}" in Recipes page',
-                                ),
-                                icon: const Icon(Icons.menu_book, size: 14),
-                                label: const Text(
-                                  'View recipe',
-                                  style: TextStyle(fontSize: 11.5),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                              ),
                             OutlinedButton(
-                              onPressed: meal.eaten
+                              onPressed: _isEaten(meal)
                                   ? null
                                   : () {
-                                      setState(() {
-                                        meal.eaten = true;
-                                        meal.skipped = false;
-                                      });
+                                      setState(() => meal.skipped = false);
                                       _addFoodLog(
                                         name: meal.title,
                                         mealType: meal.slot == 'Snack'
@@ -3051,7 +3142,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                                 visualDensity: VisualDensity.compact,
                               ),
                               child: Text(
-                                meal.eaten ? 'Eaten ✓' : 'Mark Eaten',
+                                _isEaten(meal) ? 'Eaten ✓' : 'Mark Eaten',
                                 style: const TextStyle(fontSize: 11.5),
                               ),
                             ),
@@ -3241,7 +3332,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                             )
                           else if (_pedoStatus == 'unavailable')
                             Text(
-                              'No step sensor on this device. Add steps by hand.',
+                              'No step sensor here. Add steps by hand.',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: cs.onSurfaceVariant,
@@ -3335,7 +3426,10 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                         setState(
                           () => _walkDaysChecked[i] = !_walkDaysChecked[i],
                         );
-                        _saveSetting({'walkDays': _walkDaysChecked});
+                        _saveSetting({
+                          'walkDays': _walkDaysChecked,
+                          'walkWeekStart': _mondayKey(),
+                        });
                       },
                       child: Column(
                         children: [
@@ -3383,7 +3477,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${(_walkSeconds ~/ 60).toString().padLeft(2, '0')}:${(_walkSeconds % 60).toString().padLeft(2, '0')} • ${_pedoStatus == 'on' ? '' : '+${(_walkSeconds * 1.7).round()} steps • '}+${(_walkSeconds * 0.08).round()} kcal',
+                              '${(_walkSeconds ~/ 60).toString().padLeft(2, '0')}:${(_walkSeconds % 60).toString().padLeft(2, '0')} • ~${(_walkSeconds * 0.08).round()} kcal (estimate)',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: cs.primary,
@@ -3482,7 +3576,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   void _stopAndSaveWalk() {
     _walkTimer?.cancel();
     // When the phone's step sensor is on it already counts these steps.
-    final addedSteps = _pedoStatus == 'on' ? 0 : (_walkSeconds * 1.7).round();
+    const addedSteps = 0; // steps only come from the phone's sensor or by hand
     final addedKcal = (_walkSeconds * 0.08).round().clamp(1, 500);
     final addedMinutes = (_walkSeconds / 60).ceil();
     setState(() {
@@ -3528,29 +3622,6 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   );
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.notifications_active_outlined),
-                title: const Text(
-                  'Send a test notification',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-                onTap: () async {
-                  try {
-                    final ok = await NotificationService.instance
-                        .requestPermission();
-                    if (!ok) {
-                      _showToast(
-                        'Allow notifications in your phone settings first',
-                        isError: true,
-                      );
-                      return;
-                    }
-                    await NotificationService.instance.showTest();
-                  } catch (e) {
-                    _showToast('Could not show a notification', isError: true);
-                  }
-                },
-              ),
               SwitchListTile(
                 secondary: const Icon(Icons.dark_mode_outlined),
                 title: const Text(
@@ -3585,29 +3656,6 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.language),
-                title: const Text(
-                  'Language',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-                trailing: Text(
-                  _language,
-                  style: TextStyle(
-                    color: cs.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                onTap: () {
-                  setState(
-                    () => _language = _language == 'English'
-                        ? 'العربية'
-                        : 'English',
-                  );
-                  _saveSetting({'language': _language});
-                  _showToast('Language preference set to $_language');
-                },
-              ),
-              ListTile(
                 leading: Icon(Icons.share_outlined, color: cs.primary),
                 title: const Text(
                   'Share Progress with My Doctor',
@@ -3623,9 +3671,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showToast(
-                  'Your health data is saved to your own account and is only visible to you',
-                ),
+                onTap: _openPrivacySheet,
               ),
               ListTile(
                 leading: const Icon(Icons.logout, color: Color(0xFFFF4A01)),
@@ -4204,7 +4250,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     );
   }
 
-  void _openAddConditionSheet() {
+  void _openAddConditionSheet({HealthCondition? existing}) {
     final presets = {
       'Diabetes Type 2': 'Low-glycemic & low-added-sugar meals prioritized.',
       'Hypertension': 'Low-sodium (<1,500mg/day) options prioritized.',
@@ -4215,8 +4261,11 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       'Celiac': 'Strict 100% gluten-free meals.',
       'Anemia': 'Iron & Vitamin C rich combinations.',
     };
-    final notesCtrl = TextEditingController();
-    String selected = presets.keys.first;
+    final editing = existing != null;
+    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
+    String selected = (existing != null && presets.containsKey(existing.name))
+        ? existing.name
+        : presets.keys.first;
 
     showModalBottomSheet<void>(
       context: context,
@@ -4234,9 +4283,12 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Add Health Condition',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              Text(
+                editing ? 'Edit Health Condition' : 'Add Health Condition',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 12),
               Wrap(
@@ -4263,6 +4315,36 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
               const SizedBox(height: 14),
               FilledButton(
                 onPressed: () {
+                  final cur = existing;
+                  if (cur != null) {
+                    final idx = _conditions.indexWhere((c) => c.id == cur.id);
+                    if (idx == -1) {
+                      Navigator.pop(ctx);
+                      return;
+                    }
+                    final updated = HealthCondition(
+                      id: cur.id,
+                      name: selected,
+                      since: cur.since,
+                      notes: notesCtrl.text.trim(),
+                      nutritionTip: presets[selected]!,
+                    );
+                    setState(() {
+                      _conditions[idx] = updated;
+                      _dayMeals = _buildMealsForMode(_globalPlanMode);
+                    });
+                    _save(
+                      () =>
+                          ProfileService.instance.update('conditions', cur.id, {
+                            'name': updated.name,
+                            'notes': updated.notes,
+                            'nutritionTip': updated.nutritionTip,
+                          }),
+                    );
+                    Navigator.pop(ctx);
+                    _showToast('Condition updated');
+                    return;
+                  }
                   final ref = ProfileService.instance.newDoc('conditions');
                   final cond = HealthCondition(
                     id: ref.id,
@@ -4287,7 +4369,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   Navigator.pop(ctx);
                   _showToast('$selected added');
                 },
-                child: const Text('Add Condition'),
+                child: Text(editing ? 'Save Changes' : 'Add Condition'),
               ),
             ],
           ),
@@ -4770,6 +4852,132 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
         ),
       ),
     );
+  }
+
+  void _openPrivacySheet() {
+    Widget item(String title, String body) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+          ),
+          const SizedBox(height: 2),
+          Text(body, style: const TextStyle(fontSize: 12.5, height: 1.4)),
+        ],
+      ),
+    );
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Privacy & Data Security',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              item(
+                'Where your data is kept',
+                'In your NutriVerse account, under your own user ID. Your profile, weight, measurements, health conditions, medications, health readings, food log, habits, water, sleep, steps and settings.',
+              ),
+              item(
+                'Who can see it',
+                'Only you, while signed in to your account. Nothing is shared unless you copy your doctor summary yourself.',
+              ),
+              item(
+                'Diet coach',
+                'When you ask the coach a question, your allergies, health conditions, medications, diet preference, goal and activity level are sent with it. Your name and email are not.',
+              ),
+              item(
+                'Step counter',
+                'Only your step totals are saved. Your location is not used for steps.',
+              ),
+              const SizedBox(height: 4),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _deleteHealthData();
+                },
+                icon: const Icon(
+                  Icons.delete_forever_outlined,
+                  color: Color(0xFFEF4444),
+                ),
+                label: const Text(
+                  'Delete all my health data',
+                  style: TextStyle(color: Color(0xFFEF4444)),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: Color(0xFFEF4444)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Your account, name and phone number stay. Orders are not deleted.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteHealthData() async {
+    final ok = await _confirmDestructive(
+      'Delete all health data?',
+      'This permanently deletes your weight, measurements, conditions, medications, readings, food log, habits, daily records and health settings. This cannot be undone.',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await ProfileService.instance.deleteHealthData();
+    } catch (e) {
+      debugPrint('Delete failed: $e');
+      if (mounted)
+        _showToast(
+          'Could not delete your data. Check your connection.',
+          isError: true,
+        );
+      return;
+    }
+    NotificationService.instance.cancelAll().catchError((Object _) {});
+    if (!mounted) return;
+    setState(() {
+      _gender = null;
+      _age = null;
+      _heightCm = null;
+      _weightKg = null;
+      _goalWeightKg = null;
+      _primaryGoal = 'Maintain';
+      _activityLevel = 'Moderate';
+      _dietaryPref = 'Standard';
+      _weeklyBudget = 1500;
+      _stepGoal = 8000;
+      _waterGoal = 8;
+      _walkWeekIdx = 0;
+      _walkDaysChecked = List<bool>.filled(7, false);
+      _allergies.clear();
+      _pedoDirty = false;
+      _mealReminders
+        ..['Breakfast'] = {'time': '08:30 AM', 'on': false}
+        ..['Lunch'] = {'time': '01:30 PM', 'on': false}
+        ..['Dinner'] = {'time': '07:30 PM', 'on': false}
+        ..['Snack'] = {'time': '04:30 PM', 'on': false};
+    });
+    _retryLoad();
+    _showToast('Your health data was deleted');
   }
 
   void _openDoctorReportSheet() {

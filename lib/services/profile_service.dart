@@ -65,15 +65,67 @@ class ProfileService {
   Future<void> saveProfile(Map<String, dynamic> data) =>
       _user.set({...data, 'uid': uid}, SetOptions(merge: true));
 
-  Future<void> set(DocumentReference<Map<String, dynamic>> ref,
-          Map<String, dynamic> data) =>
-      ref.set(data);
+  Future<void> set(
+    DocumentReference<Map<String, dynamic>> ref,
+    Map<String, dynamic> data,
+  ) => ref.set(data);
 
-  Future<void> update(String collection, String id, Map<String, dynamic> data) =>
-      col(collection).doc(id).set(data, SetOptions(merge: true));
+  Future<void> update(
+    String collection,
+    String id,
+    Map<String, dynamic> data,
+  ) => col(collection).doc(id).set(data, SetOptions(merge: true));
 
   Future<void> delete(String collection, String id) =>
       col(collection).doc(id).delete();
+
+  /// Deletes everything the profile page saved, but keeps the account
+  /// (name, phone, email) and the display settings.
+  Future<void> deleteHealthData() async {
+    const collections = [
+      'weights',
+      'measurements',
+      'conditions',
+      'medications',
+      'indicators',
+      'foodLogs',
+      'habits',
+      'days',
+    ];
+    for (final name in collections) {
+      final docs = (await col(name).get()).docs;
+      for (var i = 0; i < docs.length; i += 400) {
+        final batch = _db.batch();
+        for (final d in docs.skip(i).take(400)) {
+          batch.delete(d.reference);
+        }
+        await batch.commit();
+      }
+    }
+    const fields = [
+      'gender',
+      'age',
+      'heightCm',
+      'weightKg',
+      'goalWeightKg',
+      'primaryGoal',
+      'activityLevel',
+      'dietaryPref',
+      'weeklyBudget',
+      'stepGoal',
+      'waterGoal',
+      'allergies',
+      'mealReminders',
+      'walkDays',
+      'walkWeekIdx',
+      'walkWeekStart',
+      'language',
+    ];
+    await _user.set({
+      'uid': uid,
+      for (final f in fields) f: FieldValue.delete(),
+    }, SetOptions(merge: true));
+  }
 
   Future<void> saveDay(String key, Map<String, dynamic> data) =>
       col('days').doc(key).set({...data, 'key': key}, SetOptions(merge: true));

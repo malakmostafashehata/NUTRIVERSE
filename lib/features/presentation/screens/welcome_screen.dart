@@ -56,7 +56,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             child: const Text(
               'NUTRIVERSE',
               style: TextStyle(
-                color: const Color(0xFFFF4A01),
+                color: Color(0xFFFF4A01),
                 fontSize: 36,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 4,
