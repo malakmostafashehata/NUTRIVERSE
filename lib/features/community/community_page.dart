@@ -224,21 +224,22 @@ class CommunityPage extends StatelessWidget {
             ],
           ),
         ),
-        body: const Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: 540),
-            child: TabBarView(
-              children: [
-                _FeedTab(),
-                _RecipesTab(),
-                _ArticlesTab(),
-                _SavedTab(),
-              ],
-            ),
-          ),
+        body: Center(
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 540),
+    child: TabBarView(
+      children: const [
+        _FeedTab(),
+        _RecipesTab(),
+        _ArticlesTab(),
+        _SavedTab(),
+      ],
+    ),
+  ),
+),
         ),
-      ),
-    );
+      );
+    
   }
 }
 

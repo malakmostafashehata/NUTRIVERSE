@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:nutriverse/features/community/community_page.dart';
 
 import 'package:nutriverse/features/presentation/screens/home_page.dart';
 import 'package:nutriverse/features/presentation/screens/widgets/nutri_assistant.dart';
@@ -36,9 +37,7 @@ class MainShell extends StatelessWidget {
 
                 const DietChatPage(),
 
-                const Center(
-                  child: Text('Community page coming soon!'),
-                ),
+                const CommunityPage(),
 
                 const OrderPage(),
               ],
