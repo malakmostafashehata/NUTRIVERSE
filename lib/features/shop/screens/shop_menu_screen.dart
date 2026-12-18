@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-
+import '../../../data/products.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../state/cart_store.dart';
 import 'product_details_page.dart';

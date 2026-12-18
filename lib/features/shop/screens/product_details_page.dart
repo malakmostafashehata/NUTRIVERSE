@@ -7,10 +7,7 @@ import '../../../state/cart_store.dart';
 class ProductDetailsPage extends StatelessWidget {
   final Map<String, dynamic> product;
 
-  const ProductDetailsPage({
-    super.key,
-    required this.product,
-  });
+  const ProductDetailsPage({super.key, required this.product});
 
   @override
   Widget build(BuildContext context) {
@@ -18,33 +15,23 @@ class ProductDetailsPage extends StatelessWidget {
     final String description = product['description'] ?? '';
     final String imageUrl = product['imageUrl'] ?? '';
 
-    final double price =
-        (product['price'] ?? 0).toDouble();
+    final double price = (product['price'] ?? 0).toDouble();
 
-    final int calories =
-        (product['calories'] ?? 0).toInt();
+    final int calories = (product['calories'] ?? 0).toInt();
 
-    final int protein =
-        (product['protein'] ?? 0).toInt();
+    final int protein = (product['protein'] ?? 0).toInt();
 
-    final int carbs =
-        (product['carbs'] ?? 0).toInt();
+    final int carbs = (product['carbs'] ?? 0).toInt();
 
-    final int fats =
-        (product['fats'] ?? 0).toInt();
+    final int fats = (product['fats'] ?? 0).toInt();
 
-    final int stock =
-        (product['stock'] ?? 0).toInt();
+    final int stock = (product['stock'] ?? 0).toInt();
 
-    final List ingredients =
-        product['ingredients'] is List
-            ? product['ingredients']
-            : [];
+    final List ingredients = product['ingredients'] is List
+        ? product['ingredients']
+        : [];
 
-    final List tags =
-        product['tags'] is List
-            ? product['tags']
-            : [];
+    final List tags = product['tags'] is List ? product['tags'] : [];
 
     Product createProduct() {
       return Product(
@@ -59,15 +46,9 @@ class ProductDetailsPage extends StatelessWidget {
         carbs: carbs,
         fats: fats,
         ingredients: List<String>.from(
-          ingredients.map(
-            (item) => item.toString(),
-          ),
+          ingredients.map((item) => item.toString()),
         ),
-        tags: List<String>.from(
-          tags.map(
-            (item) => item.toString(),
-          ),
-        ),
+        tags: List<String>.from(tags.map((item) => item.toString())),
       );
     }
 
@@ -87,8 +68,7 @@ class ProductDetailsPage extends StatelessWidget {
       ),
       body: SingleChildScrollView(
         child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
               width: double.infinity,
@@ -97,8 +77,7 @@ class ProductDetailsPage extends StatelessWidget {
                   ? Image.network(
                       imageUrl,
                       fit: BoxFit.cover,
-                      errorBuilder:
-                          (context, error, stackTrace) {
+                      errorBuilder: (context, error, stackTrace) {
                         return Container(
                           color: AppColors.sage,
                           child: const Icon(
@@ -121,20 +100,17 @@ class ProductDetailsPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Text(
                           name,
                           style: const TextStyle(
                             fontSize: 26,
-                            fontWeight:
-                                FontWeight.bold,
+                            fontWeight: FontWeight.bold,
                             color: AppColors.forest,
                           ),
                         ),
@@ -144,8 +120,7 @@ class ProductDetailsPage extends StatelessWidget {
                         '${price.toStringAsFixed(0)} EGP',
                         style: const TextStyle(
                           fontSize: 20,
-                          fontWeight:
-                              FontWeight.bold,
+                          fontWeight: FontWeight.bold,
                           color: AppColors.peach,
                         ),
                       ),
@@ -158,26 +133,19 @@ class ProductDetailsPage extends StatelessWidget {
                       runSpacing: 8,
                       children: tags.map((tag) {
                         return Container(
-                          padding:
-                              const EdgeInsets.symmetric(
+                          padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color:
-                                AppColors.lightGreen,
-                            borderRadius:
-                                BorderRadius.circular(
-                              20,
-                            ),
+                            color: AppColors.lightGreen,
+                            borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
                             tag.toString(),
                             style: const TextStyle(
-                              color:
-                                  AppColors.forest,
-                              fontWeight:
-                                  FontWeight.w600,
+                              color: AppColors.forest,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         );
@@ -188,8 +156,7 @@ class ProductDetailsPage extends StatelessWidget {
                     'About this product',
                     style: TextStyle(
                       fontSize: 20,
-                      fontWeight:
-                          FontWeight.bold,
+                      fontWeight: FontWeight.bold,
                       color: AppColors.forest,
                     ),
                   ),
@@ -207,8 +174,7 @@ class ProductDetailsPage extends StatelessWidget {
                     'Nutrition',
                     style: TextStyle(
                       fontSize: 20,
-                      fontWeight:
-                          FontWeight.bold,
+                      fontWeight: FontWeight.bold,
                       color: AppColors.forest,
                     ),
                   ),
@@ -233,11 +199,7 @@ class ProductDetailsPage extends StatelessWidget {
                         unit: 'g',
                       ),
                       const SizedBox(width: 10),
-                      _NutritionCard(
-                        title: 'Fats',
-                        value: '$fats',
-                        unit: 'g',
-                      ),
+                      _NutritionCard(title: 'Fats', value: '$fats', unit: 'g'),
                     ],
                   ),
                   const SizedBox(height: 25),
@@ -245,8 +207,7 @@ class ProductDetailsPage extends StatelessWidget {
                     'Ingredients',
                     style: TextStyle(
                       fontSize: 20,
-                      fontWeight:
-                          FontWeight.bold,
+                      fontWeight: FontWeight.bold,
                       color: AppColors.forest,
                     ),
                   ),
@@ -254,17 +215,11 @@ class ProductDetailsPage extends StatelessWidget {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children:
-                        ingredients.map((ingredient) {
+                    children: ingredients.map((ingredient) {
                       return Chip(
-                        label: Text(
-                          ingredient.toString(),
-                        ),
-                        backgroundColor:
-                            AppColors.white,
-                        side: const BorderSide(
-                          color: AppColors.border,
-                        ),
+                        label: Text(ingredient.toString()),
+                        backgroundColor: AppColors.white,
+                        side: const BorderSide(color: AppColors.border),
                       );
                     }).toList(),
                   ),
@@ -272,12 +227,8 @@ class ProductDetailsPage extends StatelessWidget {
                   Row(
                     children: [
                       Icon(
-                        stock > 0
-                            ? Icons.check_circle
-                            : Icons.cancel,
-                        color: stock > 0
-                            ? AppColors.forest
-                            : AppColors.orange,
+                        stock > 0 ? Icons.check_circle : Icons.cancel,
+                        color: stock > 0 ? AppColors.forest : AppColors.orange,
                       ),
                       const SizedBox(width: 8),
                       Text(
@@ -286,10 +237,8 @@ class ProductDetailsPage extends StatelessWidget {
                             : 'Currently unavailable',
                         style: const TextStyle(
                           fontSize: 15,
-                          fontWeight:
-                              FontWeight.w600,
-                          color:
-                              AppColors.darkText,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.darkText,
                         ),
                       ),
                     ],
@@ -301,31 +250,23 @@ class ProductDetailsPage extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: stock > 0
                           ? () {
-                              final cartProduct =
-                                  createProduct();
+                              final cartProduct = createProduct();
 
                               cart.add(cartProduct);
                             }
                           : null,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                            AppColors.forest,
-                        foregroundColor:
-                            AppColors.white,
-                        shape:
-                            RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(
-                            15,
-                          ),
+                        backgroundColor: AppColors.forest,
+                        foregroundColor: AppColors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
                         ),
                       ),
                       child: const Text(
                         'Add to Cart',
                         style: TextStyle(
                           fontSize: 17,
-                          fontWeight:
-                              FontWeight.bold,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ),
@@ -355,17 +296,11 @@ class _NutritionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(
-          vertical: 14,
-          horizontal: 5,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 5),
         decoration: BoxDecoration(
           color: AppColors.white,
-          borderRadius:
-              BorderRadius.circular(14),
-          border: Border.all(
-            color: AppColors.border,
-          ),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
         ),
         child: Column(
           children: [
@@ -373,8 +308,7 @@ class _NutritionCard extends StatelessWidget {
               value,
               style: const TextStyle(
                 fontSize: 18,
-                fontWeight:
-                    FontWeight.bold,
+                fontWeight: FontWeight.bold,
                 color: AppColors.forest,
               ),
             ),
@@ -382,18 +316,14 @@ class _NutritionCard extends StatelessWidget {
               unit,
               style: const TextStyle(
                 fontSize: 11,
-                color:
-                    AppColors.secondaryText,
+                color: AppColors.secondaryText,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.darkText,
-              ),
+              style: const TextStyle(fontSize: 11, color: AppColors.darkText),
             ),
           ],
         ),
