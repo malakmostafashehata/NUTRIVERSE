@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:nutriverse/data/products.dart';
 import 'package:nutriverse/state/cart_store.dart';
 import 'package:nutriverse/state/shell.dart';
-import 'package:nutriverse/core/theme/app_theme.dart';
 import 'package:nutriverse/core/theme/app_colors.dart';
 
 class HomePage extends StatefulWidget {
