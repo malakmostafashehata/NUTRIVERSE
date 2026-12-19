@@ -12,21 +12,21 @@ import 'package:flutter/services.dart';
 import 'package:pedometer/pedometer.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../core/validators.dart';
-import '../data/products.dart';
-import '../features/auth/screens/login_screen.dart';
-import '../models/models.dart';
-import '../services/auth_service.dart';
-import '../services/food_estimator.dart';
-import '../services/notification_service.dart';
-import '../services/profile_service.dart';
-import '../state/cart_store.dart';
-import '../state/order_store.dart';
-import '../state/favorites_store.dart';
-import '../core/theme/app_theme.dart';
-import '../core/theme/app_colors.dart';
-import '../state/shell.dart';
-import 'cart_page.dart';
+import 'package:nutriverse/core/validators.dart';
+import 'package:nutriverse/data/products.dart';
+import 'package:nutriverse/features/auth/screens/login_screen.dart';
+import 'package:nutriverse/models/models.dart';
+import 'package:nutriverse/services/auth_service.dart';
+import 'package:nutriverse/services/food_estimator.dart';
+import 'package:nutriverse/services/notification_service.dart';
+import 'package:nutriverse/services/profile_service.dart';
+import 'package:nutriverse/features/cart/cart_store.dart';
+import 'package:nutriverse/features/orders/order_store.dart';
+import 'package:nutriverse/features/favorites/favorites_store.dart';
+import 'package:nutriverse/core/theme/app_theme.dart';
+import 'package:nutriverse/core/theme/app_colors.dart';
+import 'package:nutriverse/features/home/shell.dart';
+import 'package:nutriverse/features/cart/cart_page.dart';
 
 class ProfileHubPage extends StatefulWidget {
   final bool isDarkMode;

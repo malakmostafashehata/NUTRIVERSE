@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import 'community_models.dart';
+import 'package:nutriverse/features/community/community_models.dart';
 
 /// All Firestore access for Community & Journal lives here, so the UI
 /// never touches Firebase directly.

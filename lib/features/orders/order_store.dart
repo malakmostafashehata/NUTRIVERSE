@@ -5,7 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../data/products.dart';
+import 'package:nutriverse/data/products.dart';
 
 class OrderLine {
   final Product product;
@@ -65,8 +65,18 @@ class OrderRecord {
   }
 }
 
+class _OutOfStockException implements Exception {
+  final String productName;
+  final int available;
+  _OutOfStockException(this.productName, this.available);
+}
+
 class OrderStore extends ChangeNotifier {
   final List<OrderRecord> orders = [];
+
+  /// Set when the last add() failed for a reason the user should see
+  /// (for example not enough stock). Null otherwise.
+  String? lastError;
 
   final FirebaseFirestore _firestore =
       FirebaseFirestore.instance;
@@ -105,6 +115,7 @@ class OrderStore extends ChangeNotifier {
   // ============================================================
 
   Future<bool> add(OrderRecord order) async {
+    lastError = null;
     final user = _currentUser;
 
     if (user == null) {
@@ -160,9 +171,50 @@ class OrderStore extends ChangeNotifier {
         ],
       };
 
-      await _ordersCollection
-          .doc(order.id)
-          .set(data);
+      // Create the order AND deduct the stock in ONE atomic transaction.
+      // If any product has not enough stock, nothing is saved.
+      await _firestore.runTransaction((tx) async {
+        final productRefs = <String, DocumentReference<Map<String, dynamic>>>{};
+        final wanted = <String, int>{};
+
+        // Merge duplicate lines of the same product.
+        for (final line in order.lines) {
+          wanted[line.product.id] =
+              (wanted[line.product.id] ?? 0) + line.qty;
+          productRefs[line.product.id] =
+              _firestore.collection('products').doc(line.product.id);
+        }
+
+        // 1) ALL reads first (Firestore requirement).
+        final snaps = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+        for (final id in wanted.keys) {
+          snaps[id] = await tx.get(productRefs[id]!);
+        }
+
+        // 2) Validate stock.
+        for (final entry in wanted.entries) {
+          final snap = snaps[entry.key]!;
+          final stockValue = snap.data()?['stock'];
+          final stock = stockValue is num ? stockValue.toInt() : 0;
+
+          if (!snap.exists || stock < entry.value) {
+            throw _OutOfStockException(
+              snap.data()?['name']?.toString() ?? entry.key,
+              stock,
+            );
+          }
+        }
+
+        // 3) Deduct stock.
+        for (final entry in wanted.entries) {
+          tx.update(productRefs[entry.key]!, {
+            'stock': FieldValue.increment(-entry.value),
+          });
+        }
+
+        // 4) Save the order.
+        tx.set(_ordersCollection.doc(order.id), data);
+      });
 
       orders.insert(0, order);
       notifyListeners();
@@ -172,7 +224,12 @@ class OrderStore extends ChangeNotifier {
       );
 
       return true;
+    } on _OutOfStockException catch (e) {
+      lastError = '${e.productName} only has ${e.available} left in stock.';
+      debugPrint('ORDER ERROR: $lastError');
+      return false;
     } on FirebaseException catch (e) {
+      lastError = null;
       debugPrint(
         'FIREBASE ORDER ERROR\n'
         'Code: ${e.code}\n'

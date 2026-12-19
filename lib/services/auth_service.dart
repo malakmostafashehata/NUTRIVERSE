@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
-import 'profile_service.dart';
+import 'package:nutriverse/services/profile_service.dart';
 
 /// A user-facing error. `message` is always safe to show on screen.
 class AuthException implements Exception {

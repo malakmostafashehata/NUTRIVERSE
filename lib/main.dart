@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:firebase_core/firebase_core.dart';
 
-import 'firebase_options.dart';
-import 'state/shell.dart';
-import 'core/l10n.dart';
-import 'core/theme/app_theme.dart';
-import 'features/presentation/screens/welcome_screen.dart';
+import 'package:nutriverse/firebase_options.dart';
+import 'package:nutriverse/features/home/shell.dart';
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme/app_theme.dart';
+import 'package:nutriverse/features/welcome/welcome_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

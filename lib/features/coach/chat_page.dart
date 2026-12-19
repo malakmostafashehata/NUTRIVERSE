@@ -7,7 +7,7 @@ import 'package:nutriverse/core/theme_toggle.dart';
 import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart';
 
-import '../state/shell.dart';
+import 'package:nutriverse/features/home/shell.dart';
 
 // The key is NOT written in the code. Supply it when you start the app:
 //   flutter run --dart-define-from-file=env.json      (copy env.json.example first)

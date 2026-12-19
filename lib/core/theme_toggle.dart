@@ -1,9 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart' hide Text;
 
-import '../services/profile_service.dart';
-import '../state/shell.dart';
-import 'l10n.dart';
+import 'package:nutriverse/services/profile_service.dart';
+import 'package:nutriverse/features/home/shell.dart';
+import 'package:nutriverse/core/l10n.dart';
 
 /// Switches between dark and light mode and remembers the choice in the
 /// user's profile (when somebody is signed in).

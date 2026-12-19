@@ -4,7 +4,7 @@ import 'package:nutriverse/core/theme_toggle.dart';
 
 import 'package:nutriverse/core/theme/app_colors.dart';
 import 'package:nutriverse/core/validators.dart';
-import 'package:nutriverse/features/presentation/screens/main_shell.dart';
+import 'package:nutriverse/features/home/main_shell.dart';
 
 /// Replaces the whole navigation stack with the home page, so the back
 /// button never returns to login / register after a successful sign-in.

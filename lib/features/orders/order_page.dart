@@ -5,14 +5,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../data/products.dart';
-import '../state/cart_store.dart';
-import '../state/order_store.dart';
-import '../state/shell.dart';
-import '../core/theme/app_colors.dart';
-import '../services/profile_service.dart';
-import 'add_card_page.dart';
-import 'location_picker_page.dart';
+import 'package:nutriverse/data/products.dart';
+import 'package:nutriverse/features/cart/cart_store.dart';
+import 'package:nutriverse/features/orders/order_store.dart';
+import 'package:nutriverse/features/home/shell.dart';
+import 'package:nutriverse/core/theme/app_colors.dart';
+import 'package:nutriverse/services/profile_service.dart';
+import 'package:nutriverse/features/orders/add_card_page.dart';
+import 'package:nutriverse/features/location/location_picker_page.dart';
 
 /// Every delivery time has its own fee: the sooner it arrives, the more it costs.
 const Map<String, double> _timeFees = {
@@ -438,7 +438,8 @@ class _OrderPageState extends State<OrderPage> {
         });
 
         _say(
-          'Order could not be saved. Please check your connection and try again.',
+          orderStore.lastError ??
+              'Order could not be saved. Please check your connection and try again.',
         );
 
         return;

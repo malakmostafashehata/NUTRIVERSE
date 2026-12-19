@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:nutriverse/core/theme/app_colors.dart';
 import 'package:nutriverse/data/products.dart';
-import 'package:nutriverse/state/cart_store.dart';
+import 'package:nutriverse/features/cart/cart_store.dart';
 
 class ProductDetailsPage extends StatefulWidget {
   final Product product;

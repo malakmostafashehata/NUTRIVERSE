@@ -3,61 +3,108 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Each signed-in user can read and write only their own profile
-    // and everything stored under it (includes savedRecipes).
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // ---------- Helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
 
-      match /{document=**} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+    }
+
+    // ---------- Users ----------
+    // Each user owns their profile and everything under it
+    // (cart, favorites, savedRecipes, days, ...).
+    // Nobody can give themselves the admin role: set it from the Firebase Console.
+    match /users/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+
+      allow create: if signedIn() && request.auth.uid == userId
+        && request.resource.data.get('role', 'user') != 'admin';
+
+      allow update: if signedIn() && request.auth.uid == userId
+        && request.resource.data.get('role', null) == resource.data.get('role', null);
+
+      allow delete: if signedIn() && request.auth.uid == userId;
+
+      match /{collectionName}/{docId=**} {
+        allow read, write: if signedIn() && request.auth.uid == userId;
       }
     }
 
     // ---------- Community & Journal ----------
     match /posts/{postId} {
       allow read: if true;
-      allow create: if request.auth != null
+
+      allow create: if signedIn()
         && request.resource.data.authorId == request.auth.uid;
-      allow update: if request.auth != null
+
+      // Anyone signed in may change ONLY the counters (like / comment).
+      allow update: if signedIn()
         && request.resource.data.diff(resource.data)
              .affectedKeys().hasOnly(['likeCount', 'commentCount']);
-      allow delete: if request.auth != null
+
+      allow delete: if signedIn()
         && resource.data.authorId == request.auth.uid;
 
-      match /likes/{userId} {
+      match /likes/{likeUserId} {
         allow read: if true;
-        allow write: if request.auth != null && request.auth.uid == userId;
+        allow write: if signedIn() && request.auth.uid == likeUserId;
       }
 
       match /comments/{commentId} {
         allow read: if true;
-        allow create: if request.auth != null
+        allow create: if signedIn()
           && request.resource.data.authorId == request.auth.uid;
-        allow delete: if request.auth != null
+        allow delete: if signedIn()
           && resource.data.authorId == request.auth.uid;
       }
     }
 
     // ---------- Shop ----------
-    // The menu is public to read; only the admin seed script (service account,
-    // which bypasses these rules) can change products.
-    match /products/{id} { allow read: if true; allow write: if false; }
-    match /categories/{id} { allow read: if true; allow write: if false; }
+    match /products/{productId} {
+      allow read: if true;
 
-    // ---------- Orders ----------
-    // An order belongs to the user who placed it. Nobody can read or change
-    // somebody else's order.
-    match /orders/{orderId} {
-      allow create: if request.auth != null
-        && request.resource.data.userId == request.auth.uid;
-      allow read, delete: if request.auth != null
-        && resource.data.userId == request.auth.uid;
-      allow update: if request.auth != null
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.userId == request.auth.uid;
+      // Admin can create / edit / delete products.
+      allow write: if isAdmin();
+
+      // A signed-in customer may ONLY lower the stock (placing an order).
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock'])
+        && request.resource.data.stock is int
+        && request.resource.data.stock >= 0
+        && request.resource.data.stock < resource.data.stock;
     }
 
-    match /recipes/{id}  { allow read: if true; allow write: if false; }
-    match /articles/{id} { allow read: if true; allow write: if false; }
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ---------- Orders ----------
+    // An order belongs to the user who placed it.
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending';
+
+      allow read, delete: if signedIn()
+        && resource.data.userId == request.auth.uid;
+
+      // Customers cannot edit an order after it is placed.
+      allow update: if false;
+    }
+
+    // ---------- Content (seeded by admin / seed script) ----------
+    match /recipes/{recipeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /articles/{articleId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
   }
 }

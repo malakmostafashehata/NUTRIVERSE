@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:nutriverse/core/l10n.dart';
-import 'package:nutriverse/state/shell.dart';
+import 'package:nutriverse/features/home/shell.dart';
 
 class NutriAssistant extends StatefulWidget {
   final int currentTabIndex;

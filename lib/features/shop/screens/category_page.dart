@@ -4,10 +4,10 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:nutriverse/core/l10n.dart';
 import 'package:nutriverse/core/theme_toggle.dart';
 
-import '../../../core/theme/app_colors.dart';
-import '../../../data/products.dart';
-import '../../../state/favorites_store.dart';
-import 'product_details_page.dart';
+import 'package:nutriverse/core/theme/app_colors.dart';
+import 'package:nutriverse/data/products.dart';
+import 'package:nutriverse/features/favorites/favorites_store.dart';
+import 'package:nutriverse/features/shop/screens/product_details_page.dart';
 
 class CategoryPage extends StatelessWidget {
   final String categoryId;

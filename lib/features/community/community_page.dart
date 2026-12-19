@@ -2,8 +2,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import 'package:nutriverse/core/theme/app_colors.dart';
-import 'community_models.dart';
-import 'community_repository.dart';
+import 'package:nutriverse/features/community/community_models.dart';
+import 'package:nutriverse/features/community/community_repository.dart';
 
 final _repo = CommunityRepository.instance;
 

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:nutriverse/core/l10n.dart';
 import 'package:nutriverse/core/theme_toggle.dart';
 
-import 'package:nutriverse/state/favorites_store.dart';
+import 'package:nutriverse/features/favorites/favorites_store.dart';
 import 'package:nutriverse/core/theme/app_colors.dart';
 
 class FavoritesPage extends StatelessWidget {

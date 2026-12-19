@@ -3,13 +3,13 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:nutriverse/core/l10n.dart';
 import 'package:nutriverse/features/community/community_page.dart';
 
-import 'package:nutriverse/features/presentation/screens/home_page.dart';
-import 'package:nutriverse/features/presentation/screens/widgets/nutri_assistant.dart';
-import 'package:nutriverse/pages/chat_page.dart';
-import 'package:nutriverse/pages/order_page.dart';
-import 'package:nutriverse/pages/profile_page.dart';
-import 'package:nutriverse/state/cart_store.dart';
-import 'package:nutriverse/state/shell.dart';
+import 'package:nutriverse/features/home/home_page.dart';
+import 'package:nutriverse/features/coach/nutri_assistant.dart';
+import 'package:nutriverse/features/coach/chat_page.dart';
+import 'package:nutriverse/features/orders/order_page.dart';
+import 'package:nutriverse/features/profile/profile_page.dart';
+import 'package:nutriverse/features/cart/cart_store.dart';
+import 'package:nutriverse/features/home/shell.dart';
 import 'package:nutriverse/core/theme/app_colors.dart';
 
 class MainShell extends StatelessWidget {

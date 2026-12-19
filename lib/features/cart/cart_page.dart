@@ -2,10 +2,10 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:nutriverse/core/l10n.dart';
 import 'package:nutriverse/core/theme_toggle.dart';
 
-import '../data/products.dart';
-import '../state/cart_store.dart';
-import '../core/theme/app_colors.dart';
-import '../state/shell.dart';
+import 'package:nutriverse/data/products.dart';
+import 'package:nutriverse/features/cart/cart_store.dart';
+import 'package:nutriverse/core/theme/app_colors.dart';
+import 'package:nutriverse/features/home/shell.dart';
 
 class CartPage extends StatelessWidget {
   final double weeklyBudget;

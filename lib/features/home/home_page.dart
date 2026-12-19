@@ -4,11 +4,11 @@ import 'package:flutter/widgets.dart' as flutter_widgets;
 
 import 'package:nutriverse/core/theme_toggle.dart';
 import 'package:nutriverse/data/products.dart';
-import 'package:nutriverse/state/cart_store.dart';
-import 'package:nutriverse/state/shell.dart';
+import 'package:nutriverse/features/cart/cart_store.dart';
+import 'package:nutriverse/features/home/shell.dart';
 import 'package:nutriverse/core/theme/app_colors.dart';
-import 'package:nutriverse/state/favorites_store.dart';
-import 'package:nutriverse/pages/favorites_page.dart';
+import 'package:nutriverse/features/favorites/favorites_store.dart';
+import 'package:nutriverse/features/favorites/favorites_page.dart';
 import 'package:nutriverse/features/shop/screens/product_details_page.dart';
 
 typedef FlutterText = flutter_widgets.Text;
