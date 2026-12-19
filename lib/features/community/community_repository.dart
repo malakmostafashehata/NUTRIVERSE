@@ -43,6 +43,12 @@ class CommunityRepository {
     return u.email?.split('@').first ?? 'Member';
   }
 
+  /// Current user's display name (public, for the UI).
+  Future<String> myName() async {
+    if (_auth.currentUser == null) return 'Guest';
+    return _displayName();
+  }
+
   // ---------------- Posts ----------------
   Stream<List<Post>> posts() => _db
       .collection('posts')

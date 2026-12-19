@@ -1,7 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart' hide Text;
-import 'package:nutriverse/core/l10n.dart';
-import 'package:nutriverse/core/theme_toggle.dart';
+import 'package:flutter/material.dart';
 
 import 'package:nutriverse/core/theme/app_colors.dart';
 import 'community_models.dart';
@@ -27,7 +25,8 @@ Future<bool> _run(BuildContext context, Future<void> Function() action) async {
     return true;
   } on StateError catch (e) {
     if (context.mounted) _snack(context, e.message);
-  } catch (_) {
+  } catch (e) {
+    debugPrint('Community action error: $e');
     if (context.mounted) {
       _snack(context, 'Something went wrong. Please try again.');
     }
@@ -79,9 +78,10 @@ class _Avatar extends StatelessWidget {
       backgroundColor: Citrus.lemon,
       child: Text(
         initial,
-        style: const TextStyle(
+        style: TextStyle(
           color: Citrus.ink,
           fontWeight: FontWeight.w800,
+          fontSize: radius * 0.8,
         ),
       ),
     );
@@ -121,21 +121,90 @@ class _StateView extends StatelessWidget {
   }
 }
 
-class _Skeletons extends StatelessWidget {
+/// Pulsing placeholder cards shown while data loads.
+class _Skeletons extends StatefulWidget {
   const _Skeletons();
 
   @override
+  State<_Skeletons> createState() => _SkeletonsState();
+}
+
+class _SkeletonsState extends State<_Skeletons>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme.surfaceContainerHighest;
-    return Column(
-      children: List.generate(
-        3,
-        (_) => Container(
-          height: 120,
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: BoxDecoration(
-            color: c,
-            borderRadius: BorderRadius.circular(20),
+    final base = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.4, end: 1).animate(_c),
+      child: Column(
+        children: List.generate(
+          3,
+          (_) => Container(
+            height: 130,
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: base,
+              borderRadius: BorderRadius.circular(20),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small rounded button used for like / comment actions.
+class _ActionPill extends StatelessWidget {
+  const _ActionPill({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+    this.activeColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+  final Color? activeColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fg = active
+        ? (activeColor ?? cs.primary)
+        : cs.onSurface.withAlpha(170);
+
+    return Material(
+      color: active ? fg.withAlpha(28) : Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20, color: fg),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(color: fg, fontWeight: FontWeight.w700),
+              ),
+            ],
           ),
         ),
       ),
@@ -152,6 +221,7 @@ class _StreamList<T> extends StatelessWidget {
     required this.emptyTitle,
     required this.emptySubtitle,
     this.header,
+    this.transform,
   });
 
   final Stream<List<T>> stream;
@@ -159,41 +229,49 @@ class _StreamList<T> extends StatelessWidget {
   final IconData emptyIcon;
   final String emptyTitle, emptySubtitle;
   final Widget? header;
+  final List<T> Function(List<T> items)? transform;
 
-  static const _pad = EdgeInsets.fromLTRB(16, 12, 16, 24);
+  static const _pad = EdgeInsets.fromLTRB(16, 4, 16, 24);
+
+  Widget _wrap(Widget body) => ListView(
+        padding: _pad,
+        children: [if (header != null) header!, body],
+      );
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<T>>(
       stream: stream,
       builder: (context, snap) {
-        Widget body;
         if (snap.hasError) {
-          body = const _StateView(
-            icon: Icons.cloud_off,
-            title: 'Something went wrong',
-            subtitle: 'Check your connection and try again.',
-          );
-        } else if (!snap.hasData) {
-          body = const _Skeletons();
-        } else if (snap.data!.isEmpty) {
-          body = _StateView(
-            icon: emptyIcon,
-            title: emptyTitle,
-            subtitle: emptySubtitle,
-          );
-        } else {
-          return ListView(
-            padding: _pad,
-            children: [
-              if (header != null) header!,
-              ...snap.data!.map(itemBuilder),
-            ],
+          debugPrint('Community error: ${snap.error}');
+          return _wrap(
+            const _StateView(
+              icon: Icons.cloud_off,
+              title: 'Something went wrong',
+              subtitle: 'Check your connection and try again.',
+            ),
           );
         }
+        if (!snap.hasData) return _wrap(const _Skeletons());
+
+        final data = transform?.call(snap.data!) ?? snap.data!;
+        if (data.isEmpty) {
+          return _wrap(
+            _StateView(
+              icon: emptyIcon,
+              title: emptyTitle,
+              subtitle: emptySubtitle,
+            ),
+          );
+        }
+
         return ListView(
           padding: _pad,
-          children: [if (header != null) header!, body],
+          children: [
+            if (header != null) header!,
+            ...data.map(itemBuilder),
+          ],
         );
       },
     );
@@ -207,54 +285,120 @@ class CommunityPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return DefaultTabController(
       length: 4,
       child: Scaffold(
-        appBar: AppBar(actions: const [ThemeToggleButton()], 
+        appBar: AppBar(
           title: const Text(
             'Community',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 22,
+              letterSpacing: -0.3,
+            ),
           ),
-          bottom: const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [
-              Tab(text: 'Feed'),
-              Tab(text: 'Recipes'),
-              Tab(text: 'Articles'),
-              Tab(text: 'Saved'),
-            ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(58),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 540),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Container(
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: TabBar(
+                      dividerColor: Colors.transparent,
+                      indicatorSize: TabBarIndicatorSize.tab,
+                      indicatorPadding: const EdgeInsets.all(4),
+                      indicator: BoxDecoration(
+                        color: Citrus.tangerine,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      labelColor: Citrus.ink,
+                      unselectedLabelColor: cs.onSurface.withAlpha(170),
+                      labelStyle: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                      unselectedLabelStyle: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                      tabs: const [
+                        Tab(height: 44, text: 'Feed'),
+                        Tab(height: 44, text: 'Recipes'),
+                        Tab(height: 44, text: 'Articles'),
+                        Tab(height: 44, text: 'Saved'),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
         body: Center(
-  child: ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 540),
-    child: TabBarView(
-      children: const [
-        _FeedTab(),
-        _RecipesTab(),
-        _ArticlesTab(),
-        _SavedTab(),
-      ],
-    ),
-  ),
-),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: TabBarView(
+              children: const [
+                _FeedTab(),
+                _RecipesTab(),
+                _ArticlesTab(),
+                _SavedTab(),
+              ],
+            ),
+          ),
         ),
-      );
-    
+      ),
+    );
   }
 }
 
 // ======================= Feed =======================
 
-class _FeedTab extends StatelessWidget {
+enum _FeedSort { latest, top }
+
+class _FeedTab extends StatefulWidget {
   const _FeedTab();
 
   @override
+  State<_FeedTab> createState() => _FeedTabState();
+}
+
+class _FeedTabState extends State<_FeedTab>
+    with AutomaticKeepAliveClientMixin {
+  late final Stream<List<Post>> _stream = _repo.posts();
+  _FeedSort _sort = _FeedSort.latest;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  List<Post> _top(List<Post> l) =>
+      ([...l]..sort((a, b) => b.likeCount.compareTo(a.likeCount)));
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     return _StreamList<Post>(
-      stream: _repo.posts(),
-      header: const _ComposerPrompt(),
+      stream: _stream,
+      transform: _sort == _FeedSort.top ? _top : null,
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _ComposerPrompt(),
+          _SortRow(
+            sort: _sort,
+            onChanged: (s) => setState(() => _sort = s),
+          ),
+        ],
+      ),
       itemBuilder: (p) => _PostCard(post: p),
       emptyIcon: Icons.forum_outlined,
       emptyTitle: 'No posts yet',
@@ -263,12 +407,58 @@ class _FeedTab extends StatelessWidget {
   }
 }
 
-class _ComposerPrompt extends StatelessWidget {
+class _SortRow extends StatelessWidget {
+  const _SortRow({required this.sort, required this.onChanged});
+  final _FeedSort sort;
+  final ValueChanged<_FeedSort> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String label, IconData icon, _FeedSort value) {
+      final selected = sort == value;
+      return ChoiceChip(
+        showCheckmark: false,
+        selected: selected,
+        selectedColor: Citrus.tangerine,
+        avatar: Icon(icon, size: 16, color: selected ? Citrus.ink : null),
+        label: Text(
+          label,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: selected ? Citrus.ink : null,
+          ),
+        ),
+        onSelected: (_) => onChanged(value),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          chip('Latest', Icons.schedule, _FeedSort.latest),
+          const SizedBox(width: 8),
+          chip('Top', Icons.local_fire_department_outlined, _FeedSort.top),
+        ],
+      ),
+    );
+  }
+}
+
+class _ComposerPrompt extends StatefulWidget {
   const _ComposerPrompt();
+
+  @override
+  State<_ComposerPrompt> createState() => _ComposerPromptState();
+}
+
+class _ComposerPromptState extends State<_ComposerPrompt> {
+  late final Future<String> _name = _repo.myName();
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Card(
@@ -281,14 +471,29 @@ class _ComposerPrompt extends StatelessWidget {
             builder: (_) => const _PostComposer(),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                const Icon(Icons.edit_outlined),
+                FutureBuilder<String>(
+                  future: _name,
+                  builder: (_, s) => _Avatar(s.data ?? '', radius: 20),
+                ),
                 const SizedBox(width: 12),
-                Text(
-                  'Share a meal, tip or progress…',
-                  style: TextStyle(color: cs.onSurface.withAlpha(150)),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Text(
+                      "What's on your plate today?",
+                      style: TextStyle(color: cs.onSurface.withAlpha(150)),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -354,7 +559,7 @@ class _PostComposerState extends State<_PostComposer> {
             maxLength: 500,
             onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
-              hintText: 'What are you eating today?',
+              hintText: 'Share a meal, tip or progress…',
             ),
           ),
           const SizedBox(height: 8),
@@ -380,33 +585,91 @@ class _PostComposerState extends State<_PostComposer> {
   }
 }
 
+Future<void> _confirmDelete(BuildContext context, String postId) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Delete post?'),
+      content: const Text('This cannot be undone.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true && context.mounted) {
+    await _run(context, () => _repo.deletePost(postId));
+  }
+}
+
 class _PostCard extends StatelessWidget {
   const _PostCard({required this.post});
   final Post post;
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurface.withAlpha(150);
+    final cs = Theme.of(context).colorScheme;
+    final muted = cs.onSurface.withAlpha(150);
+    final mine = post.authorId == _repo.uid;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                _Avatar(post.authorName),
-                const SizedBox(width: 10),
+                _Avatar(post.authorName, radius: 22),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        post.authorName,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              post.authorName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                          if (mine) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Citrus.lemon,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'You',
+                                style: TextStyle(
+                                  color: Citrus.ink,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
+                      const SizedBox(height: 2),
                       Text(
                         timeAgo(post.createdAt),
                         style: TextStyle(fontSize: 12, color: muted),
@@ -414,30 +677,10 @@ class _PostCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (post.authorId == _repo.uid)
+                if (mine)
                   PopupMenuButton<String>(
-                    onSelected: (_) async {
-                      final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Delete post?'),
-                          content: const Text('This cannot be undone.'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, false),
-                              child: const Text('Cancel'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text('Delete'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (ok == true && context.mounted) {
-                        await _run(context, () => _repo.deletePost(post.id));
-                      }
-                    },
+                    icon: Icon(Icons.more_horiz, color: muted),
+                    onSelected: (_) => _confirmDelete(context, post.id),
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'delete', child: Text('Delete')),
                     ],
@@ -445,41 +688,82 @@ class _PostCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Text(post.text, style: const TextStyle(fontSize: 15, height: 1.4)),
-            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Text(
+                post.text,
+                style: const TextStyle(fontSize: 15, height: 1.45),
+              ),
+            ),
+            Divider(height: 24, color: cs.outlineVariant.withAlpha(120)),
             Row(
               children: [
-                StreamBuilder<bool>(
-                  stream: _repo.isLiked(post.id),
-                  builder: (context, snap) {
-                    final liked = snap.data ?? false;
-                    return TextButton.icon(
-                      onPressed: () =>
-                          _run(context, () => _repo.toggleLike(post.id)),
-                      icon: Icon(
-                        liked ? Icons.favorite : Icons.favorite_border,
-                        color: liked ? Citrus.bloodOrange : null,
-                        size: 20,
-                      ),
-                      label: Text('${post.likeCount}'),
-                    );
-                  },
-                ),
-                TextButton.icon(
-                  onPressed: () => showModalBottomSheet(
+                _LikeButton(post: post),
+                const SizedBox(width: 4),
+                _ActionPill(
+                  icon: Icons.chat_bubble_outline,
+                  label: '${post.commentCount}',
+                  onTap: () => showModalBottomSheet(
                     context: context,
                     isScrollControlled: true,
                     showDragHandle: true,
                     builder: (_) => _CommentsSheet(postId: post.id),
                   ),
-                  icon: const Icon(Icons.chat_bubble_outline, size: 20),
-                  label: Text('${post.commentCount}'),
                 ),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Heart button: updates instantly, then settles on the server value.
+class _LikeButton extends StatefulWidget {
+  const _LikeButton({required this.post});
+  final Post post;
+
+  @override
+  State<_LikeButton> createState() => _LikeButtonState();
+}
+
+class _LikeButtonState extends State<_LikeButton> {
+  bool? _pending;
+  bool _busy = false;
+
+  Future<void> _tap(bool serverLiked) async {
+    if (_busy) return;
+    setState(() {
+      _pending = !(_pending ?? serverLiked);
+      _busy = true;
+    });
+    await _run(context, () => _repo.toggleLike(widget.post.id));
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _pending = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<bool>(
+      stream: _repo.isLiked(widget.post.id),
+      builder: (context, snap) {
+        final server = snap.data ?? false;
+        final shown = _pending ?? server;
+        final count =
+            widget.post.likeCount + (shown == server ? 0 : (shown ? 1 : -1));
+
+        return _ActionPill(
+          icon: shown ? Icons.favorite : Icons.favorite_border,
+          label: '$count',
+          active: shown,
+          activeColor: Citrus.bloodOrange,
+          onTap: () => _tap(server),
+        );
+      },
     );
   }
 }
@@ -514,8 +798,9 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final muted = cs.onSurface.withAlpha(150);
     final height = MediaQuery.of(context).size.height * 0.7;
-    final muted = Theme.of(context).colorScheme.onSurface.withAlpha(150);
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
@@ -533,6 +818,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                 stream: _repo.comments(widget.postId),
                 builder: (context, snap) {
                   if (snap.hasError) {
+                    debugPrint('Community error: ${snap.error}');
                     return const Center(child: Text('Could not load comments.'));
                   }
                   if (!snap.hasData) {
@@ -540,7 +826,20 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                   }
                   final items = snap.data!;
                   if (items.isEmpty) {
-                    return const Center(child: Text('No comments yet.'));
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.chat_bubble_outline, size: 40, color: muted),
+                          const SizedBox(height: 8),
+                          const Text('No comments yet'),
+                          Text(
+                            'Start the conversation.',
+                            style: TextStyle(color: muted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    );
                   }
                   return ListView.separated(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -554,30 +853,43 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                           _Avatar(c.authorName, radius: 16),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      c.authorName,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: cs.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          c.authorName,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      timeAgo(c.createdAt),
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: muted,
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        timeAgo(c.createdAt),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: muted,
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(c.text),
-                              ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(c.text),
+                                ],
+                              ),
                             ),
                           ),
                         ],
@@ -603,10 +915,11 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 4),
                   IconButton.filled(
                     tooltip: 'Send',
                     onPressed: _busy ? null : _send,
-                    icon: const Icon(Icons.send_rounded, color: Colors.white),
+                    icon: const Icon(Icons.send_rounded),
                   ),
                 ],
               ),
@@ -620,17 +933,30 @@ class _CommentsSheetState extends State<_CommentsSheet> {
 
 // ======================= Recipes =======================
 
-class _RecipesTab extends StatelessWidget {
+class _RecipesTab extends StatefulWidget {
   const _RecipesTab();
 
   @override
+  State<_RecipesTab> createState() => _RecipesTabState();
+}
+
+class _RecipesTabState extends State<_RecipesTab>
+    with AutomaticKeepAliveClientMixin {
+  late final Stream<List<Recipe>> _recipes = _repo.recipes();
+  late final Stream<Set<String>> _saved = _repo.savedIds();
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     return StreamBuilder<Set<String>>(
-      stream: _repo.savedIds(),
+      stream: _saved,
       builder: (context, saved) {
         final ids = saved.data ?? <String>{};
         return _StreamList<Recipe>(
-          stream: _repo.recipes(),
+          stream: _recipes,
           itemBuilder: (r) => _RecipeCard(recipe: r, saved: ids.contains(r.id)),
           emptyIcon: Icons.menu_book_outlined,
           emptyTitle: 'No recipes yet',
@@ -641,11 +967,24 @@ class _RecipesTab extends StatelessWidget {
   }
 }
 
-class _SavedTab extends StatelessWidget {
+class _SavedTab extends StatefulWidget {
   const _SavedTab();
 
   @override
+  State<_SavedTab> createState() => _SavedTabState();
+}
+
+class _SavedTabState extends State<_SavedTab>
+    with AutomaticKeepAliveClientMixin {
+  late final Stream<List<Recipe>> _recipes = _repo.recipes();
+  late final Stream<Set<String>> _saved = _repo.savedIds();
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (_repo.uid == null) {
       return const Center(
         child: _StateView(
@@ -656,13 +995,12 @@ class _SavedTab extends StatelessWidget {
       );
     }
     return StreamBuilder<Set<String>>(
-      stream: _repo.savedIds(),
+      stream: _saved,
       builder: (context, saved) {
         final ids = saved.data ?? <String>{};
         return _StreamList<Recipe>(
-          stream: _repo.recipes().map(
-                (all) => all.where((r) => ids.contains(r.id)).toList(),
-              ),
+          stream: _recipes,
+          transform: (all) => all.where((r) => ids.contains(r.id)).toList(),
           itemBuilder: (r) => _RecipeCard(recipe: r, saved: true),
           emptyIcon: Icons.bookmark_border,
           emptyTitle: 'Nothing saved yet',
@@ -678,23 +1016,32 @@ class _RecipeCard extends StatelessWidget {
   final Recipe recipe;
   final bool saved;
 
-  Widget _pill(BuildContext context, String t) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+  Widget _pill(BuildContext context, IconData icon, String t) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Text(
-          t,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13),
+            const SizedBox(width: 4),
+            Text(
+              t,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+            ),
+          ],
         ),
       );
 
   @override
   Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurface.withAlpha(150);
+
     return Card(
       clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 14),
       child: InkWell(
         onTap: () => showModalBottomSheet(
           context: context,
@@ -706,15 +1053,47 @@ class _RecipeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              height: 160,
+              height: 190,
               width: double.infinity,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _img(recipe.imageUrl, h: 160, w: double.infinity),
+                  _img(recipe.imageUrl, h: 190, w: double.infinity),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black87],
+                        stops: [0.4, 1],
+                      ),
+                    ),
+                  ),
                   Positioned(
-                    right: 8,
-                    top: 8,
+                    left: 10,
+                    top: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Citrus.lemon,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${recipe.protein} g protein',
+                        style: const TextStyle(
+                          color: Citrus.ink,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 6,
+                    top: 6,
                     child: IconButton.filledTonal(
                       tooltip: saved ? 'Remove from saved' : 'Save recipe',
                       onPressed: () => _run(
@@ -723,6 +1102,22 @@ class _RecipeCard extends StatelessWidget {
                       ),
                       icon: Icon(
                         saved ? Icons.bookmark : Icons.bookmark_border,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 14,
+                    right: 14,
+                    bottom: 12,
+                    child: Text(
+                      recipe.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        height: 1.15,
                       ),
                     ),
                   ),
@@ -735,27 +1130,27 @@ class _RecipeCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    recipe.title,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
                     recipe.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: muted, height: 1.35),
                   ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 6,
                     runSpacing: 4,
                     children: [
-                      _pill(context, '${recipe.calories} kcal'),
-                      _pill(context, '${recipe.protein} g protein'),
+                      _pill(
+                        context,
+                        Icons.local_fire_department_outlined,
+                        '${recipe.calories} kcal',
+                      ),
                       if (recipe.minutes > 0)
-                        _pill(context, '${recipe.minutes} min'),
+                        _pill(
+                          context,
+                          Icons.schedule,
+                          '${recipe.minutes} min',
+                        ),
                     ],
                   ),
                 ],
@@ -763,6 +1158,36 @@ class _RecipeCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat(this.value, this.label);
+  final String value, label;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11, color: cs.onSurface.withAlpha(150)),
+          ),
+        ],
       ),
     );
   }
@@ -790,7 +1215,19 @@ class _RecipeDetail extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(recipe.description),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(child: _Stat('${recipe.calories}', 'kcal')),
+              const SizedBox(width: 10),
+              Expanded(child: _Stat('${recipe.protein} g', 'protein')),
+              if (recipe.minutes > 0) ...[
+                const SizedBox(width: 10),
+                Expanded(child: _Stat('${recipe.minutes}', 'min')),
+              ],
+            ],
+          ),
+          const SizedBox(height: 20),
           const Text(
             'Ingredients',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
@@ -844,13 +1281,25 @@ class _RecipeDetail extends StatelessWidget {
 
 // ======================= Articles =======================
 
-class _ArticlesTab extends StatelessWidget {
+class _ArticlesTab extends StatefulWidget {
   const _ArticlesTab();
 
   @override
+  State<_ArticlesTab> createState() => _ArticlesTabState();
+}
+
+class _ArticlesTabState extends State<_ArticlesTab>
+    with AutomaticKeepAliveClientMixin {
+  late final Stream<List<Article>> _stream = _repo.articles();
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     return _StreamList<Article>(
-      stream: _repo.articles(),
+      stream: _stream,
       itemBuilder: (a) => _ArticleTile(article: a),
       emptyIcon: Icons.article_outlined,
       emptyTitle: 'No articles yet',
@@ -889,7 +1338,10 @@ class _ArticleTile extends StatelessWidget {
                       article.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        height: 1.2,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -898,11 +1350,17 @@ class _ArticleTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: muted),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${article.readMinutes} min read  •  '
-                      '${timeAgo(article.publishedAt)}',
-                      style: TextStyle(fontSize: 11, color: muted),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(Icons.schedule, size: 13, color: muted),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${article.readMinutes} min read  •  '
+                          '${timeAgo(article.publishedAt)}',
+                          style: TextStyle(fontSize: 11, color: muted),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -922,7 +1380,7 @@ class ArticlePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(actions: const [ThemeToggleButton()], ),
+      appBar: AppBar(),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 540),
@@ -945,7 +1403,10 @@ class ArticlePage extends StatelessWidget {
                 '${timeAgo(article.publishedAt)}',
               ),
               const SizedBox(height: 16),
-              Text(article.body, style: const TextStyle(fontSize: 16, height: 1.6)),
+              Text(
+                article.body,
+                style: const TextStyle(fontSize: 16, height: 1.6),
+              ),
             ],
           ),
         ),
