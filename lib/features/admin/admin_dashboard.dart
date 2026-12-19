@@ -352,7 +352,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
                         DropdownButtonFormField<
                             String>(
-                          value: categoryId,
+                          initialValue: categoryId,
                           decoration:
                               const InputDecoration(
                             labelText:
@@ -1021,7 +1021,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
                         DropdownButtonFormField<
                             String>(
-                          value: categoryId,
+                          initialValue: categoryId,
                           decoration:
                               const InputDecoration(
                             labelText:

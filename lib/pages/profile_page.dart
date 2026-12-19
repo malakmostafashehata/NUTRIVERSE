@@ -13,7 +13,6 @@ import 'package:pedometer/pedometer.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/validators.dart';
-import '../data/food_db.dart';
 import '../data/products.dart';
 import '../features/auth/screens/login_screen.dart';
 import '../models/models.dart';
@@ -65,6 +64,10 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   // --- Loading ---
   bool _loading = true;
   String? _loadError;
+
+  // --- Real products (loaded live from Firestore `products`) ---
+  List<Product> _products = [];
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _productsSub;
 
   // --- 1 & 2. User Profile & Personal Data State (loaded from the database) ---
   String _fullName = '';
@@ -260,13 +263,40 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   void _save(Future<void> Function() op) {
     op().catchError((Object e) {
       debugPrint('Save failed: $e');
-      if (mounted)
+      if (mounted) {
         _showToast('Could not save. Check your connection.', isError: true);
+      }
     });
   }
 
   void _saveSetting(Map<String, dynamic> data) =>
       _save(() => ProfileService.instance.saveProfile(data));
+
+  // ==========================================================================
+  // REAL PRODUCTS FROM FIRESTORE
+  // ==========================================================================
+  void _listenProducts() {
+    _productsSub = FirebaseFirestore.instance
+        .collection('products')
+        .snapshots()
+        .listen((snap) {
+          final list = <Product>[];
+          for (final doc in snap.docs) {
+            final data = doc.data();
+            if (data['isAvailable'] == false) continue;
+            try {
+              list.add(Product.fromMap(doc.id, data));
+            } catch (e) {
+              debugPrint('Bad product ${doc.id}: $e');
+            }
+          }
+          if (!mounted) return;
+          setState(() {
+            _products = list;
+            _dayMeals = _buildMealsForMode(_globalPlanMode);
+          });
+        }, onError: (Object e) => debugPrint('Products stream failed: $e'));
+  }
 
   @override
   void initState() {
@@ -277,6 +307,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       const Duration(minutes: 1),
       (_) => _checkNewDay(),
     );
+    _listenProducts();
     _loadAll();
   }
 
@@ -284,6 +315,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   void dispose() {
     _walkTimer?.cancel();
     _dayWatch?.cancel();
+    _productsSub?.cancel();
     _scrollController.dispose();
     _pedoSub?.cancel();
     try {
@@ -366,15 +398,6 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     if (b < 25) return 'Healthy';
     if (b < 30) return 'Overweight';
     return 'Obese';
-  }
-
-  Color get _bmiColor {
-    final b = _bmi;
-    if (b == null) return Colors.grey;
-    if (b < 18.5) return const Color(0xFFFFD900);
-    if (b < 25) return const Color(0xFF7FA01B);
-    if (b < 30) return const Color(0xFFFF8B00);
-    return const Color(0xFFFF8B00);
   }
 
   double? get _bmr {
@@ -503,8 +526,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     }
     try {
       var status = await Permission.activityRecognition.status;
-      if (!status.isGranted)
+      if (!status.isGranted) {
         status = await Permission.activityRecognition.request();
+      }
       if (!status.isGranted) {
         if (mounted) setState(() => _pedoStatus = 'denied');
         return;
@@ -554,8 +578,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       base = 0;
     }
     final pedo = offset + (counter - base);
-    if (!isFirstReadingToday && pedo == (day['pedoSteps'] as num?)?.toInt())
+    if (!isFirstReadingToday && pedo == (day['pedoSteps'] as num?)?.toInt()) {
       return;
+    }
 
     final patch = <String, dynamic>{
       'stepBase': base,
@@ -900,7 +925,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       setState(() {
         _loading = false;
         final detail = e is FirebaseException
-            ? '${e.code}'
+            ? e.code
             : e.runtimeType.toString();
         _loadError =
             'We could not load your profile ($detail). Check your connection and try again.';
@@ -917,8 +942,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     try {
       await AuthService.instance.signOut();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         _showToast('Could not log out. Please try again.', isError: true);
+      }
       return;
     }
     // Nothing from this account should be left for the next person.
@@ -1019,18 +1045,21 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     if (!await _confirmDestructive(
       'Delete weight entry?',
       '${e.date} • ${_formatWeight(e.kg)}',
-    ))
+    )) {
       return;
+    }
     final wasLatest =
         _weightHistory.isNotEmpty && identical(e, _weightHistory.last);
     setState(() {
       _weightHistory.remove(e);
-      if (wasLatest && _weightHistory.isNotEmpty)
+      if (wasLatest && _weightHistory.isNotEmpty) {
         _weightKg = _weightHistory.last.kg;
+      }
     });
     _save(() => ProfileService.instance.delete('weights', e.id));
-    if (wasLatest && _weightHistory.isNotEmpty)
+    if (wasLatest && _weightHistory.isNotEmpty) {
       _saveSetting({'weightKg': _weightKg});
+    }
     _showToast('Weight entry deleted');
   }
 
@@ -1038,8 +1067,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     if (!await _confirmDestructive(
       'Delete measurements?',
       'Remove the entry from ${m.date}?',
-    ))
+    )) {
       return;
+    }
     setState(() => _measurements.remove(m));
     _save(() => ProfileService.instance.delete('measurements', m.id));
     _showToast('Measurements deleted');
@@ -1088,8 +1118,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   }
 
   Future<void> _deleteHabit(CustomHabit h) async {
-    if (!await _confirmDestructive('Delete Habit?', 'Remove "${h.name}"?'))
+    if (!await _confirmDestructive('Delete Habit?', 'Remove "${h.name}"?')) {
       return;
+    }
     setState(() => _customHabits.remove(h));
     _save(() => ProfileService.instance.delete('habits', h.id));
     _syncReminders();
@@ -1097,7 +1128,10 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   }
 
   void _removeAllergy(String a) {
-    setState(() => _allergies.remove(a));
+    setState(() {
+      _allergies.remove(a);
+      _dayMeals = _buildMealsForMode(_globalPlanMode);
+    });
     _saveSetting({'allergies': _allergies});
   }
 
@@ -1125,7 +1159,10 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
               final v = ctrl.text.trim();
               if (v.isEmpty) return;
               if (!_allergies.any((a) => a.toLowerCase() == v.toLowerCase())) {
-                setState(() => _allergies.add(v));
+                setState(() {
+                  _allergies.add(v);
+                  _dayMeals = _buildMealsForMode(_globalPlanMode);
+                });
                 _saveSetting({'allergies': _allergies});
               }
               Navigator.pop(ctx);
@@ -1200,14 +1237,22 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   }
 
   // ==========================================================================
-  // MEAL PLAN GENERATOR
+  // MEAL PLAN GENERATOR (built from REAL products loaded from Firestore)
   // ==========================================================================
-  /// The weekly plan is built from the products on the Products page, so every
-  /// meal has its photo, its macros and can be added to the cart. The four
-  /// plan modes pick different products and show them differently.
+  /// The weekly plan is built from the products in Firestore, so every meal
+  /// has its photo, its macros and can be added to the cart. Products that
+  /// contain one of the user's allergies are skipped. The four plan modes pick
+  /// different products and show them differently.
   List<PlannedMeal> _buildMealsForMode(PlanMode mode) {
+    bool safe(Product p) {
+      final text = '${p.name} ${p.ingredients.join(' ')} ${p.tags.join(' ')}'
+          .toLowerCase();
+      return !_allergies.any((a) => text.contains(a.toLowerCase()));
+    }
+
     List<Product> inCategory(String id) =>
-        products.where((p) => p.categoryId == id).toList();
+        _products.where((p) => p.categoryId == id && safe(p)).toList();
+
     final meals = inCategory('healthy_meals');
     final snacks = inCategory('healthy_snacks');
     final drinks = inCategory('smoothies_juices');
@@ -1216,50 +1261,55 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     // so the modes and the days do not repeat the same food.
     final shift = mode.index * 2 + _selectedPlanDayIdx;
 
+    Product? pick(List<Product> l, int i) => l.isEmpty ? null : l[i % l.length];
+
     // "NutriVerse Market": ready-to-grab items that our own store sells
     // (wraps, sandwiches, salads, snacks and drinks), not the cooked bowls.
     final grabMeals = meals
-        .where((p) => RegExp('Wrap|Sandwich|Salad', caseSensitive: false).hasMatch(p.name))
+        .where(
+          (p) => RegExp(
+            'Wrap|Sandwich|Salad',
+            caseSensitive: false,
+          ).hasMatch(p.name),
+        )
         .toList();
+
     String subtitleFor(Product p) {
       final items = p.ingredients.isEmpty ? '' : p.ingredients.join(', ');
-      switch (mode) {
-        case PlanMode.cookOwn:
-          return items.isEmpty ? p.description : 'Cook with: $items';
-        default:
-          return p.description;
+      if (mode == PlanMode.cookOwn && items.isNotEmpty) {
+        return 'Cook with: $items';
       }
+      return p.description;
     }
 
-    PlannedMeal from(String slot, Product p) => PlannedMeal(
-          slot: slot,
-          mode: mode,
-          title: p.name,
-          subtitle: subtitleFor(p),
-          kcal: p.calories,
-          protein: p.protein,
-          carbs: p.carbs,
-          fats: p.fats,
-          price: p.price,
-          productId: p.id,
-          imageUrl: p.imageUrl.isEmpty ? null : p.imageUrl,
-        );
+    PlannedMeal? from(String slot, Product? p) => p == null
+        ? null
+        : PlannedMeal(
+            slot: slot,
+            mode: mode,
+            title: p.name,
+            subtitle: subtitleFor(p),
+            kcal: p.calories,
+            protein: p.protein,
+            carbs: p.carbs,
+            fats: p.fats,
+            price: p.price,
+            productId: p.id,
+            imageUrl: p.imageUrl.isEmpty ? null : p.imageUrl,
+          );
 
-    if (mode == PlanMode.supermarket && grabMeals.isNotEmpty) {
-      return [
-        from('Breakfast', snacks[(shift + 2) % snacks.length]),
-        from('Lunch', grabMeals[shift % grabMeals.length]),
-        from('Dinner', grabMeals[(shift + 1) % grabMeals.length]),
-        from('Snack', drinks[shift % drinks.length]),
-      ];
-    }
+    final useGrab = mode == PlanMode.supermarket && grabMeals.isNotEmpty;
+    final lunchDinner = useGrab ? grabMeals : meals;
 
-    return [
-      from('Breakfast', drinks[shift % drinks.length]),
-      from('Lunch', meals[shift % meals.length]),
-      from('Dinner', meals[(shift + 3) % meals.length]),
-      from('Snack', snacks[shift % snacks.length]),
-    ];
+    return <PlannedMeal?>[
+      from(
+        'Breakfast',
+        useGrab ? pick(snacks, shift + 2) : pick(drinks, shift),
+      ),
+      from('Lunch', pick(lunchDinner, shift)),
+      from('Dinner', pick(lunchDinner, useGrab ? shift + 1 : shift + 3)),
+      from('Snack', useGrab ? pick(drinks, shift) : pick(snacks, shift)),
+    ].whereType<PlannedMeal>().toList();
   }
 
   // Sent to the diet coach with each question. No name or email.
@@ -1330,7 +1380,8 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
             ),
           ],
         ),
-        actions: [ThemeToggleButton(), 
+        actions: [
+          ThemeToggleButton(),
           ListenableBuilder(
             listenable: cart,
             builder: (_, __) => IconButton(
@@ -1825,51 +1876,55 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     'No measurements logged yet.',
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
-                ..._measurements.take(5).map(
-  (m) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Waist ${m.waist.round()}cm • Chest ${m.chest.round()}cm',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-                softWrap: true,
-              ),
-              Text(
-                'Hips ${m.hips.round()}cm • Fat ${m.bodyFat}%',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-                softWrap: true,
-              ),
-              Text(
-                m.date,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          tooltip: 'Delete entry',
-          icon: const Icon(Icons.delete_outline, size: 18),
-          onPressed: () => _deleteMeasurement(m),
-        ),
-      ],
-    ),
-  ),
-),
+                ..._measurements
+                    .take(5)
+                    .map(
+                      (m) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Waist ${m.waist.round()}cm • Chest ${m.chest.round()}cm',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    softWrap: true,
+                                  ),
+                                  Text(
+                                    'Hips ${m.hips.round()}cm • Fat ${m.bodyFat}%',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    softWrap: true,
+                                  ),
+                                  Text(
+                                    m.date,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Delete entry',
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                              onPressed: () => _deleteMeasurement(m),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
               ],
             ),
           ),
@@ -2604,18 +2659,31 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                         onPressed: _waterGlasses > 0
                             ? () => _updateToday({'water': _waterGlasses - 1})
                             : null,
-                        style: IconButton.styleFrom(foregroundColor: Colors.white),
-                        icon: const Icon(Icons.remove, size: 20, color: Colors.white),
+                        style: IconButton.styleFrom(
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(
+                          Icons.remove,
+                          size: 20,
+                          color: Colors.white,
+                        ),
                       ),
                       const SizedBox(width: 6),
                       IconButton.filled(
-                        style: IconButton.styleFrom(foregroundColor: Colors.white),
+                        style: IconButton.styleFrom(
+                          foregroundColor: Colors.white,
+                        ),
                         onPressed: () {
                           _updateToday({'water': _waterGlasses + 1});
-                          if (_waterGlasses == _waterGoal)
+                          if (_waterGlasses == _waterGoal) {
                             _showToast('Daily hydration goal reached!');
+                          }
                         },
-                        icon: const Icon(Icons.add, size: 20, color: Colors.white),
+                        icon: const Icon(
+                          Icons.add,
+                          size: 20,
+                          color: Colors.white,
+                        ),
                       ),
                     ],
                   ),
@@ -2927,6 +2995,22 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (_dayMeals.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: Text(
+                        _products.isEmpty
+                            ? 'Loading meals from the menu...'
+                            : 'No matching meals found for your preferences.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
                 ..._dayMeals.map(
                   (meal) => Container(
                     margin: const EdgeInsets.only(bottom: 10),
@@ -2961,168 +3045,179 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                           ),
                           const SizedBox(width: 12),
                         ],
-                        Expanded(child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  meal.slot,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        meal.slot,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: cs.primary.withAlpha(35),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          _modeLabel(meal.mode),
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: cs.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: cs.primary.withAlpha(35),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    _modeLabel(meal.mode),
-                                    style: TextStyle(
-                                      fontSize: 10.5,
+                                  Text(
+                                    '${meal.kcal} kcal',
+                                    style: const TextStyle(
                                       fontWeight: FontWeight.w700,
-                                      color: cs.primary,
+                                      fontSize: 12.5,
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            Text(
-                              '${meal.kcal} kcal',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12.5,
+                                ],
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          meal.title,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            decoration: meal.skipped
-                                ? TextDecoration.lineThrough
-                                : null,
-                          ),
-                        ),
-                        Text(
-                          meal.subtitle,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'P: ${meal.protein}g • C: ${meal.carbs}g • F: ${meal.fats}g ${meal.price > 0 ? "• ${meal.price.round()} EGP" : ""}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            if (meal.productId != null)
-                              FilledButton.tonalIcon(
-                                onPressed: () => _addToCart(meal),
-                                icon: const Icon(
-                                  Icons.add_shopping_cart,
-                                  size: 15,
-                                ),
-                                label: Text(
-                                  'Add to cart',
-                                  style: const TextStyle(fontSize: 11.5),
-                                ),
-                                style: FilledButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
+                              const SizedBox(height: 6),
+                              Text(
+                                meal.title,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  decoration: meal.skipped
+                                      ? TextDecoration.lineThrough
+                                      : null,
                                 ),
                               ),
-                            OutlinedButton(
-                              onPressed: _isEaten(meal)
-                                  ? null
-                                  : () {
-                                      setState(() => meal.skipped = false);
-                                      _addFoodLog(
-                                        name: meal.title,
-                                        mealType: meal.slot == 'Snack'
-                                            ? 'Snacks'
-                                            : meal.slot,
-                                        kcal: meal.kcal,
-                                        protein: meal.protein,
-                                        carbs: meal.carbs,
-                                        fats: meal.fats,
-                                        dateKey: _todayKey,
-                                      );
-                                      _showToast(
-                                        '${meal.title} logged to Calories!',
-                                      );
+                              Text(
+                                meal.subtitle,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'P: ${meal.protein}g • C: ${meal.carbs}g • F: ${meal.fats}g ${meal.price > 0 ? "• ${meal.price.round()} EGP" : ""}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  if (meal.productId != null)
+                                    FilledButton.tonalIcon(
+                                      onPressed: () => _addToCart(meal),
+                                      icon: const Icon(
+                                        Icons.add_shopping_cart,
+                                        size: 15,
+                                      ),
+                                      label: const Text(
+                                        'Add to cart',
+                                        style: TextStyle(fontSize: 11.5),
+                                      ),
+                                      style: FilledButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ),
+                                  OutlinedButton(
+                                    onPressed: _isEaten(meal)
+                                        ? null
+                                        : () {
+                                            setState(
+                                              () => meal.skipped = false,
+                                            );
+                                            _addFoodLog(
+                                              name: meal.title,
+                                              mealType: meal.slot == 'Snack'
+                                                  ? 'Snacks'
+                                                  : meal.slot,
+                                              kcal: meal.kcal,
+                                              protein: meal.protein,
+                                              carbs: meal.carbs,
+                                              fats: meal.fats,
+                                              dateKey: _todayKey,
+                                            );
+                                            _showToast(
+                                              '${meal.title} logged to Calories!',
+                                            );
+                                          },
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    child: Text(
+                                      _isEaten(meal) ? 'Eaten ✓' : 'Mark Eaten',
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      final next =
+                                          PlanMode.values[(meal.mode.index +
+                                                  1) %
+                                              PlanMode.values.length];
+                                      final match = _buildMealsForMode(next)
+                                          .where((e) => e.slot == meal.slot);
+                                      if (match.isEmpty) return;
+                                      final fresh = match.first;
+                                      setState(() {
+                                        meal.mode = next;
+                                        meal.title = fresh.title;
+                                        meal.subtitle = fresh.subtitle;
+                                        meal.price = fresh.price;
+                                        meal.productId = fresh.productId;
+                                        meal.imageUrl = fresh.imageUrl;
+                                        meal.kcal = fresh.kcal;
+                                        meal.protein = fresh.protein;
+                                        meal.carbs = fresh.carbs;
+                                        meal.fats = fresh.fats;
+                                      });
                                     },
-                              style: OutlinedButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    child: const Text(
+                                      'Mode',
+                                      style: TextStyle(fontSize: 11.5),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => setState(
+                                      () => meal.skipped = !meal.skipped,
+                                    ),
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    child: Text(
+                                      meal.skipped ? 'Undo' : 'Skip',
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              child: Text(
-                                _isEaten(meal) ? 'Eaten ✓' : 'Mark Eaten',
-                                style: const TextStyle(fontSize: 11.5),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                final next =
-                                    PlanMode.values[(meal.mode.index + 1) %
-                                        PlanMode.values.length];
-                                setState(() {
-                                  final fresh = _buildMealsForMode(next)
-                                      .firstWhere((e) => e.slot == meal.slot);
-                                  meal.mode = next;
-                                  meal.title = fresh.title;
-                                  meal.subtitle = fresh.subtitle;
-                                  meal.price = fresh.price;
-                                  meal.productId = fresh.productId;
-                                  meal.imageUrl = fresh.imageUrl;
-                                  meal.kcal = fresh.kcal;
-                                  meal.protein = fresh.protein;
-                                  meal.carbs = fresh.carbs;
-                                  meal.fats = fresh.fats;
-                                });
-                              },
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              child: const Text(
-                                'Mode',
-                                style: TextStyle(fontSize: 11.5),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () =>
-                                  setState(() => meal.skipped = !meal.skipped),
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                              ),
-                              child: Text(
-                                meal.skipped ? 'Undo' : 'Skip',
-                                style: const TextStyle(fontSize: 11.5),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ],
-                    ))
                       ],
                     ),
                   ),
@@ -3132,14 +3227,16 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: () {
-                          for (final m in _dayMeals.where(
-                            (e) => !e.skipped && e.price > 0,
-                          )) {
-                            _addToCart(m, silent: true);
-                          }
-                          _openCart();
-                        },
+                        onPressed: _dayMeals.isEmpty
+                            ? null
+                            : () {
+                                for (final m in _dayMeals.where(
+                                  (e) => !e.skipped && e.price > 0,
+                                )) {
+                                  _addToCart(m, silent: true);
+                                }
+                                _openCart();
+                              },
                         icon: const Icon(Icons.shopping_bag_outlined, size: 17),
                         label: const Text('Order / Cart Day'),
                       ),
@@ -3168,14 +3265,15 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
   }
 
   void _addToCart(PlannedMeal meal, {bool silent = false}) {
-    final matches = products.where((p) => p.id == meal.productId);
+    final matches = _products.where((p) => p.id == meal.productId);
     if (matches.isEmpty) return;
     final added = cart.add(matches.first);
-    if (!silent)
+    if (!silent) {
       _showToast(
         added ? 'Added "${meal.title}" to cart' : 'No more stock available',
         isError: !added,
       );
+    }
   }
 
   // ==========================================================================
@@ -3838,7 +3936,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: gender,
+                          initialValue: gender,
                           decoration: const InputDecoration(
                             labelText: 'Gender',
                             border: OutlineInputBorder(),
@@ -3920,7 +4018,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: goal,
+                    initialValue: goal,
                     decoration: const InputDecoration(
                       labelText: 'Primary Goal',
                       border: OutlineInputBorder(),
@@ -3943,7 +4041,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: activity,
+                          initialValue: activity,
                           decoration: const InputDecoration(
                             labelText: 'Activity',
                             border: OutlineInputBorder(),
@@ -3969,7 +4067,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: diet,
+                          initialValue: diet,
                           decoration: const InputDecoration(
                             labelText: 'Diet',
                             border: OutlineInputBorder(),
@@ -4499,10 +4597,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
     );
   }
 
-  /// "Add Food" sheet with three ways to choose a meal:
+  /// "Add Food" sheet with two ways to choose a meal:
   ///  0. Describe it - the AI estimates the calories and macros.
-  ///  1. Pick it from the built-in food list.
-  ///  2. Pick it from the NutriVerse menu (the products, with their photos).
+  ///  1. Pick it from the NutriVerse menu (real products from Firestore).
   /// Every way ends with the same Save button.
   void _openAddFoodSheet(String mealType) {
     final searchCtrl = TextEditingController();
@@ -4522,58 +4619,55 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           final query = searchCtrl.text.trim().toLowerCase();
 
           Widget thumb(_FoodChoice f, double size) => ClipRRect(
-                borderRadius: BorderRadius.circular(size / 4),
-                child: SizedBox(
-                  width: size,
-                  height: size,
-                  child: f.imageUrl != null
-                      ? Image.network(
-                          f.imageUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            color: cs.surfaceContainerHighest,
-                            child: const Icon(Icons.restaurant),
-                          ),
-                        )
-                      : Container(
-                          color: cs.surfaceContainerHighest,
-                          alignment: Alignment.center,
-                          child: m.Text(
-                            f.emoji ?? '🍽️',
-                            style: TextStyle(fontSize: size * 0.55),
-                          ),
-                        ),
-                ),
-              );
+            borderRadius: BorderRadius.circular(size / 4),
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: f.imageUrl != null
+                  ? Image.network(
+                      f.imageUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        color: cs.surfaceContainerHighest,
+                        child: const Icon(Icons.restaurant),
+                      ),
+                    )
+                  : Container(
+                      color: cs.surfaceContainerHighest,
+                      alignment: Alignment.center,
+                      child: m.Text(
+                        f.emoji ?? '🍽️',
+                        style: TextStyle(fontSize: size * 0.55),
+                      ),
+                    ),
+            ),
+          );
 
           Widget macro(String label, int v, Color c) => Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(
-                    color: c.withAlpha(32),
-                    borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                color: c.withAlpha(32),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  m.Text(
+                    '$v',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      color: c,
+                    ),
                   ),
-                  child: Column(
-                    children: [
-                      m.Text(
-                        '$v',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                          color: c,
-                        ),
-                      ),
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    label,
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
                   ),
-                ),
-              );
+                ],
+              ),
+            ),
+          );
 
           Widget chosenCard() {
             final f = picked!;
@@ -4625,9 +4719,17 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     children: [
                       macro('kcal', f.kcal * servings, Citrus.tangerine),
                       const SizedBox(width: 8),
-                      macro('Protein', f.protein * servings, const Color(0xFF38BDF8)),
+                      macro(
+                        'Protein',
+                        f.protein * servings,
+                        const Color(0xFF38BDF8),
+                      ),
                       const SizedBox(width: 8),
-                      macro('Carbs', f.carbs * servings, const Color(0xFFFFB300)),
+                      macro(
+                        'Carbs',
+                        f.carbs * servings,
+                        const Color(0xFFFFB300),
+                      ),
                       const SizedBox(width: 8),
                       macro('Fat', f.fats * servings, const Color(0xFFE57373)),
                     ],
@@ -4670,30 +4772,30 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           }
 
           Widget choiceTile(_FoodChoice f) => ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: thumb(f, 48),
-                title: m.Text(f.label),
-                subtitle: m.Text(
-                  '${f.serving} \u2022 ${f.kcal} ${tr('kcal')} \u2022 '
-                  'P ${f.protein} \u2022 C ${f.carbs} \u2022 F ${f.fats}',
-                  style: const TextStyle(fontSize: 11.5),
-                ),
-                onTap: () => setSheet(() {
-                  picked = f;
-                  servings = 1;
-                }),
-              );
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: thumb(f, 48),
+            title: m.Text(f.label),
+            subtitle: m.Text(
+              '${f.serving} \u2022 ${f.kcal} ${tr('kcal')} \u2022 '
+              'P ${f.protein} \u2022 C ${f.carbs} \u2022 F ${f.fats}',
+              style: const TextStyle(fontSize: 11.5),
+            ),
+            onTap: () => setSheet(() {
+              picked = f;
+              servings = 1;
+            }),
+          );
 
           Widget searchField(String hint) => TextField(
-                controller: searchCtrl,
-                onChanged: (_) => setSheet(() {}),
-                decoration: InputDecoration(
-                  hintText: tr(hint),
-                  prefixIcon: const Icon(Icons.search),
-                  border: const OutlineInputBorder(),
-                ),
-              );
+            controller: searchCtrl,
+            onChanged: (_) => setSheet(() {}),
+            decoration: InputDecoration(
+              hintText: tr(hint),
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(),
+            ),
+          );
 
           Future<void> runEstimate() async {
             final text = searchCtrl.text.trim();
@@ -4757,42 +4859,29 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.auto_awesome, size: 18),
-                      label: Text(estimating ? 'Estimating...' : 'Estimate calories'),
+                      label: Text(
+                        estimating ? 'Estimating...' : 'Estimate calories',
+                      ),
                     ),
                     if (estimateError != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
                           estimateError!,
-                          style: const TextStyle(color: Citrus.bloodOrange, fontSize: 12.5),
+                          style: const TextStyle(
+                            color: Citrus.bloodOrange,
+                            fontSize: 12.5,
+                          ),
                         ),
                       ),
                   ],
                 );
-              case 1:
-                final list = foodDb
-                    .where((f) =>
-                        query.isEmpty ||
-                        f.name.toLowerCase().contains(query) ||
-                        f.ar.contains(query))
-                    .map(_FoodChoice.fromInfo)
-                    .toList();
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    searchField('Search a food, e.g. Koshari'),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: 260,
-                      child: list.isEmpty
-                          ? Center(child: Text('No food found with this name.'))
-                          : ListView(children: [for (final f in list) choiceTile(f)]),
-                    ),
-                  ],
-                );
               default:
-                final list = products
-                    .where((p) => query.isEmpty || p.name.toLowerCase().contains(query))
+                final list = _products
+                    .where(
+                      (p) =>
+                          query.isEmpty || p.name.toLowerCase().contains(query),
+                    )
                     .map(_FoodChoice.fromProduct)
                     .toList();
                 return Column(
@@ -4803,8 +4892,16 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     SizedBox(
                       height: 260,
                       child: list.isEmpty
-                          ? Center(child: Text('No food found with this name.'))
-                          : ListView(children: [for (final f in list) choiceTile(f)]),
+                          ? Center(
+                              child: Text(
+                                _products.isEmpty
+                                    ? 'Loading the menu...'
+                                    : 'No food found with this name.',
+                              ),
+                            )
+                          : ListView(
+                              children: [for (final f in list) choiceTile(f)],
+                            ),
                     ),
                   ],
                 );
@@ -4835,8 +4932,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     showSelectedIcon: false,
                     segments: [
                       ButtonSegment(value: 0, label: Text('Describe')),
-                      ButtonSegment(value: 1, label: Text('Food list')),
-                      ButtonSegment(value: 2, label: Text('Our menu')),
+                      ButtonSegment(value: 1, label: Text('Our menu')),
                     ],
                     selected: {tab},
                     onSelectionChanged: (v) => setSheet(() {
@@ -4862,7 +4958,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                         );
                         return;
                       }
-                      final label = servings > 1 ? '${f.label} \u00d7$servings' : f.label;
+                      final label = servings > 1
+                          ? '${f.label} \u00d7$servings'
+                          : f.label;
                       _addFoodLog(
                         name: label,
                         mealType: mealType,
@@ -4873,7 +4971,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                         dateKey: _selectedDayKey,
                       );
                       Navigator.pop(ctx);
-                      _showToast('Added ${f.label} (+${f.kcal * servings} kcal)');
+                      _showToast(
+                        'Added ${f.label} (+${f.kcal * servings} kcal)',
+                      );
                     },
                     child: const Text('Save'),
                   ),
@@ -5135,10 +5235,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final lang in const [
-                ('en', 'English'),
-                ('ar', 'العربية'),
-              ])
+              for (final lang in const [('en', 'English'), ('ar', 'العربية')])
                 ListTile(
                   title: m.Text(
                     lang.$2,
@@ -5200,7 +5297,9 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           title: const Text('Delete your account?'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -5276,8 +5375,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                         debugPrint('Delete account failed: $e');
                         setLocal(() {
                           busy = false;
-                          error =
-                              'Could not delete your account. Check your connection and try again.';
+                          error = 'Could not delete your account. Check your connection and try again.';
                         });
                       }
                     },
@@ -5303,9 +5401,7 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
       (_) => false,
     );
-    messenger.showSnackBar(
-      SnackBar(content: Text('Your account was deleted')),
-    );
+    messenger.showSnackBar(SnackBar(content: Text('Your account was deleted')));
   }
 
   void _openPrivacySheet() {
@@ -5399,11 +5495,12 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
       await ProfileService.instance.deleteHealthData();
     } catch (e) {
       debugPrint('Delete failed: $e');
-      if (mounted)
+      if (mounted) {
         _showToast(
           'Could not delete your data. Check your connection.',
           isError: true,
         );
+      }
       return;
     }
     NotificationService.instance.cancelAll().catchError((Object _) {});
@@ -5635,9 +5732,8 @@ class _SparklinePainter extends CustomPainter {
       old.values.length != values.length;
 }
 
-
 /// One food the user can save in the "Add Food" sheet, whichever way it was
-/// chosen (AI estimate, food list or NutriVerse menu).
+/// chosen (AI estimate or NutriVerse menu).
 class _FoodChoice {
   const _FoodChoice({
     required this.label,
@@ -5659,23 +5755,13 @@ class _FoodChoice {
   final String? emoji;
   final String? imageUrl;
 
-  factory _FoodChoice.fromInfo(FoodInfo f) => _FoodChoice(
-        label: isArabic ? f.ar : f.name,
-        serving: f.serving,
-        kcal: f.kcal,
-        protein: f.protein,
-        carbs: f.carbs,
-        fats: f.fats,
-        emoji: f.emoji,
-      );
-
   factory _FoodChoice.fromProduct(Product p) => _FoodChoice(
-        label: p.name,
-        serving: '1 serving',
-        kcal: p.calories,
-        protein: p.protein,
-        carbs: p.carbs,
-        fats: p.fats,
-        imageUrl: p.imageUrl.isEmpty ? null : p.imageUrl,
-      );
+    label: p.name,
+    serving: '1 serving',
+    kcal: p.calories,
+    protein: p.protein,
+    carbs: p.carbs,
+    fats: p.fats,
+    imageUrl: p.imageUrl.isEmpty ? null : p.imageUrl,
+  );
 }

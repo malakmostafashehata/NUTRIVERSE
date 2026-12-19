@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/widgets.dart' as flutter_widgets;
 
-import 'package:nutriverse/core/l10n.dart';
 import 'package:nutriverse/core/theme_toggle.dart';
 import 'package:nutriverse/data/products.dart';
 import 'package:nutriverse/state/cart_store.dart';

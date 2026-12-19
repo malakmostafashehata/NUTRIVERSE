@@ -2,7 +2,6 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:nutriverse/core/l10n.dart';
 import 'package:flutter/services.dart';
 
-import 'package:nutriverse/core/theme/app_theme.dart';
 import 'package:nutriverse/features/auth/screens/login_screen.dart';
 import 'package:nutriverse/features/presentation/screens/main_shell.dart';
 import 'package:nutriverse/services/auth_service.dart';
