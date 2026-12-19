@@ -1,9 +1,12 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:nutriverse/core/l10n.dart';
 import 'package:nutriverse/core/theme_toggle.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../data/products.dart';
+import '../../../state/favorites_store.dart';
 import 'product_details_page.dart';
 
 class CategoryPage extends StatelessWidget {
@@ -20,7 +23,8 @@ class CategoryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.cream,
-      appBar: AppBar(actions: const [ThemeToggleButton()], 
+      appBar: AppBar(
+        actions: const [ThemeToggleButton()],
         backgroundColor: AppColors.cream,
         elevation: 0,
         foregroundColor: AppColors.forest,
@@ -32,25 +36,17 @@ class CategoryPage extends StatelessWidget {
           ),
         ),
       ),
-      body: StreamBuilder<
-          QuerySnapshot<Map<String, dynamic>>>(
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
             .collection('products')
-            .where(
-              'categoryId',
-              isEqualTo: categoryId,
-            )
-            .where(
-              'isAvailable',
-              isEqualTo: true,
-            )
+            .where('categoryId', isEqualTo: categoryId)
+            .where('isAvailable', isEqualTo: true)
             .snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
               child: Padding(
-                padding:
-                    const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(20),
                 child: Text(
                   'Something went wrong:\n${snapshot.error}',
                   textAlign: TextAlign.center,
@@ -62,8 +58,7 @@ class CategoryPage extends StatelessWidget {
             );
           }
 
-          if (snapshot.connectionState ==
-              ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
               child: CircularProgressIndicator(
                 color: AppColors.forest,
@@ -71,8 +66,7 @@ class CategoryPage extends StatelessWidget {
             );
           }
 
-          final products =
-              snapshot.data?.docs ?? [];
+          final products = snapshot.data?.docs ?? [];
 
           if (products.isEmpty) {
             return const Center(
@@ -80,16 +74,14 @@ class CategoryPage extends StatelessWidget {
                 'No products available yet.',
                 style: TextStyle(
                   fontSize: 16,
-                  color:
-                      AppColors.secondaryText,
+                  color: AppColors.secondaryText,
                 ),
               ),
             );
           }
 
           return GridView.builder(
-            padding:
-                const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16),
             gridDelegate:
                 const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
@@ -105,19 +97,12 @@ class CategoryPage extends StatelessWidget {
                 'id': doc.id,
               };
 
-              final String name =
-                  product['name'] ?? '';
-
-              final String imageUrl =
-                  product['imageUrl'] ?? '';
-
+              final String name = product['name'] ?? '';
+              final String imageUrl = product['imageUrl'] ?? '';
               final double price =
-                  (product['price'] ?? 0)
-                      .toDouble();
-
+                  (product['price'] ?? 0).toDouble();
               final int calories =
-                  (product['calories'] ?? 0)
-                      .toInt();
+                  (product['calories'] ?? 0).toInt();
 
               return _ProductCard(
                 product: product,
@@ -149,20 +134,41 @@ class _ProductCard extends StatelessWidget {
     required this.calories,
   });
 
+  // Convert the Firestore Map into your Product model.
+  Product getProduct() {
+    return Product(
+      id: product['id'] ?? '',
+      name: product['name'] ?? '',
+      description: product['description'] ?? '',
+      price: (product['price'] ?? 0).toDouble(),
+      categoryId: product['categoryId'] ?? '',
+      calories: (product['calories'] ?? 0).toInt(),
+      protein: (product['protein'] ?? 0).toInt(),
+      carbs: (product['carbs'] ?? 0).toInt(),
+      fats: (product['fats'] ?? 0).toInt(),
+      stock: (product['stock'] ?? 0).toInt(),
+      imageUrl: product['imageUrl'] ?? '',
+      ingredients: List<String>.from(
+        product['ingredients'] ?? [],
+      ),
+      tags: List<String>.from(
+        product['tags'] ?? [],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius:
-            BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(18),
         onTap: () {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) =>
-                  ProductDetailsPage(
-                product: product,
+              builder: (context) => ProductDetailsPage(
+                product: getProduct(),
               ),
             ),
           );
@@ -170,144 +176,139 @@ class _ProductCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: AppColors.white,
-            borderRadius:
-                BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(18),
             boxShadow: [
               BoxShadow(
-                color: Colors.black
-                    .withValues(alpha: 0.08),
+                color: Colors.black.withValues(alpha: 0.08),
                 blurRadius: 8,
-                offset:
-                    const Offset(0, 3),
+                offset: const Offset(0, 3),
               ),
             ],
           ),
-          clipBehavior:
-              Clip.antiAlias,
+          clipBehavior: Clip.antiAlias,
           child: Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 flex: 6,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: imageUrl.isNotEmpty
-                      ? Image.network(
-                          imageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder:
-                              (context,
-                                  error,
-                                  stackTrace) {
-                            return Container(
-                              color:
-                                  AppColors.sage,
-                              child:
-                                  const Icon(
-                                Icons.restaurant,
-                                size: 50,
-                                color:
-                                    AppColors.forest,
-                              ),
-                            );
-                          },
-                        )
-                      : Container(
-                          color:
-                              AppColors.sage,
-                          child:
-                              const Icon(
-                            Icons.restaurant,
-                            size: 50,
-                            color:
-                                AppColors.forest,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    imageUrl.isNotEmpty
+                        ? Image.network(
+                            imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                color: AppColors.sage,
+                                child: const Icon(
+                                  Icons.restaurant,
+                                  size: 50,
+                                  color: AppColors.forest,
+                                ),
+                              );
+                            },
+                          )
+                        : Container(
+                            color: AppColors.sage,
+                            child: const Icon(
+                              Icons.restaurant,
+                              size: 50,
+                              color: AppColors.forest,
+                            ),
                           ),
-                        ),
+
+                    // Favourite heart button
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: ListenableBuilder(
+                        listenable: favorites,
+                        builder: (context, _) {
+                          final currentProduct = getProduct();
+                          final isFavorite =
+                              favorites.isFavorite(currentProduct);
+
+                          return IconButton.filled(
+                            tooltip: isFavorite
+                                ? 'Remove from favourites'
+                                : 'Add to favourites',
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.white,
+                              foregroundColor: AppColors.orange,
+                            ),
+                            onPressed: () {
+                              favorites.toggle(currentProduct);
+                            },
+                            icon: Icon(
+                              isFavorite
+                                  ? Icons.favorite
+                                  : Icons.favorite_border,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
                 flex: 4,
                 child: Padding(
-                  padding:
-                      const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(12),
                   child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         name,
                         maxLines: 2,
-                        overflow:
-                            TextOverflow.ellipsis,
-                        style:
-                            const TextStyle(
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
                           fontSize: 16,
-                          fontWeight:
-                              FontWeight.bold,
-                          color:
-                              AppColors.forest,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.forest,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Row(
                         children: [
                           const Icon(
-                            Icons
-                                .local_fire_department,
+                            Icons.local_fire_department,
                             size: 15,
-                            color:
-                                AppColors.orange,
+                            color: AppColors.orange,
                           ),
-                          const SizedBox(
-                            width: 4,
-                          ),
+                          const SizedBox(width: 4),
                           Text(
                             '$calories kcal',
-                            style:
-                                const TextStyle(
+                            style: const TextStyle(
                               fontSize: 12,
-                              color: AppColors
-                                  .secondaryText,
+                              color: AppColors.secondaryText,
                             ),
                           ),
                         ],
                       ),
                       const Spacer(),
                       Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment
-                                .spaceBetween,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
                             '${price.toStringAsFixed(0)} EGP',
-                            style:
-                                const TextStyle(
+                            style: const TextStyle(
                               fontSize: 16,
-                              fontWeight:
-                                  FontWeight.bold,
-                              color:
-                                  AppColors.orange,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.orange,
                             ),
                           ),
                           Container(
                             width: 32,
                             height: 32,
-                            decoration:
-                                BoxDecoration(
-                              color:
-                                  AppColors.forest,
-                              borderRadius:
-                                  BorderRadius
-                                      .circular(
-                                10,
-                              ),
+                            decoration: BoxDecoration(
+                              color: AppColors.forest,
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                            child:
-                                const Icon(
+                            child: const Icon(
                               Icons.arrow_forward,
-                              color:
-                                  AppColors.white,
+                              color: AppColors.white,
                               size: 18,
                             ),
                           ),
