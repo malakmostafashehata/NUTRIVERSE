@@ -1,10 +1,28 @@
-// Generated from NUTRIVERSE tools/seed_products.js
+
 class Product {
   final String id, name, description, categoryId, imageUrl;
   final double price;
   final int calories, protein, carbs, fats, stock;
-  const Product({required this.id, required this.name, required this.description, required this.price, required this.categoryId, required this.calories, required this.protein, required this.carbs, required this.fats, required this.stock, required this.imageUrl});
+  final List<String> ingredients;
+  final List<String> tags;
+
+  const Product({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.price,
+    required this.categoryId,
+    required this.calories,
+    required this.protein,
+    required this.carbs,
+    required this.fats,
+    required this.stock,
+    required this.imageUrl,
+    this.ingredients = const [],
+    this.tags = const [],
+  });
 }
+
 
 const List<Product> products = [
   Product(id: "meal_001", name: "Grilled Chicken Bowl", description: "Grilled chicken with quinoa, vegetables and avocado", price: 180, categoryId: "healthy_meals", calories: 520, protein: 42, carbs: 45, fats: 18, stock: 20, imageUrl: "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=800&q=80"),

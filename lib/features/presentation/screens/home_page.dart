@@ -4,6 +4,8 @@ import 'package:nutriverse/data/products.dart';
 import 'package:nutriverse/state/cart_store.dart';
 import 'package:nutriverse/state/shell.dart';
 import 'package:nutriverse/core/theme/app_colors.dart';
+import 'package:nutriverse/state/favorites_store.dart';
+import 'package:nutriverse/pages/favorites_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -67,6 +69,28 @@ class _HomePageState extends State<HomePage> {
   void _add(Product p) {
     cart.add(p);
   }
+  Widget _favoriteButton(Product p) {
+  return ListenableBuilder(
+    listenable: favorites,
+    builder: (context, _) {
+      final isFavorite = favorites.isFavorite(p);
+
+      return IconButton.filledTonal(
+        tooltip: isFavorite
+            ? 'Remove from favourites'
+            : 'Add to favourites',
+        onPressed: () => favorites.toggle(p),
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.white,
+          foregroundColor: Citrus.bloodOrange,
+        ),
+        icon: Icon(
+          isFavorite ? Icons.favorite : Icons.favorite_border,
+        ),
+      );
+    },
+  );
+}
 
   @override
   Widget build(BuildContext context) {
@@ -112,6 +136,7 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
         actions: [
+        IconButton(tooltip: 'Favourites', onPressed: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const FavoritesPage())); }, icon: const Icon(Icons.favorite_border, color: Citrus.bloodOrange)),
           ListenableBuilder(
             listenable: cart,
             builder: (_, _) => IconButton(
@@ -582,13 +607,61 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                   ),
+                                    Positioned(
+                    left: 8,
+                    top: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Citrus.lemon,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${p.protein} g protein',
+                        style: const TextStyle(
+                          color: Citrus.ink,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  
+                  Positioned(
+                    right: 6,
+                    top: 6,
+                    child: _favoriteButton(p),
+                  ),
+
+              
                   Positioned(
                     right: 6,
                     bottom: 6,
                     child: IconButton.filled(
                       tooltip: 'Add ${p.name}',
+                      style: IconButton.styleFrom(
+                        backgroundColor: Citrus.forest,
+                        foregroundColor: Colors.white,
+                      ),
                       onPressed: () => _add(p),
-                      icon: const Icon(Icons.add),
+                      icon: const Icon(Icons.add, size: 22),
+                    ),
+                  ),
+                  Positioned(
+                    right: 6,
+                    bottom: 6,
+                    child: IconButton.filled(
+                      tooltip: 'Add ${p.name}',
+                       style: IconButton.styleFrom(
+                         backgroundColor: Citrus.forest,
+                         foregroundColor: Colors.white,
+                       ),
+                      onPressed: () => _add(p),
+                      icon: const Icon(Icons.add, size: 22),
                     ),
                   ),
                 ],
@@ -664,12 +737,7 @@ class _HomePageState extends State<HomePage> {
                 crossAxisAlignment:
                     CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    p.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                  Row(children: [Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w800))), _favoriteButton(p)]),
                   const SizedBox(height: 2),
                   Text(
                     p.description,
@@ -739,9 +807,14 @@ class _HomePageState extends State<HomePage> {
                         IconButton.filled(
                           tooltip:
                               'Add ${p.name}',
+                          style: IconButton.styleFrom(
+                            backgroundColor: Citrus.forest,
+                            foregroundColor: Colors.white,
+                         ),
                           onPressed: () => _add(p),
                           icon: const Icon(
                             Icons.add,
+                            size: 22,
                           ),
                         ),
                     ],

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/products.dart';
 import '../../../state/cart_store.dart';
+import 'package:nutriverse/state/favorites_store.dart';
 
 class ProductDetailsPage extends StatelessWidget {
   final Map<String, dynamic> product;
@@ -48,13 +48,14 @@ class ProductDetailsPage extends StatelessWidget {
         ingredients: List<String>.from(
           ingredients.map((item) => item.toString()),
         ),
-        tags: List<String>.from(tags.map((item) => item.toString())),
+        tags: List<String>.from(tags.map((item) => item.toString())), categoryId: '',
       );
     }
 
     return Scaffold(
       backgroundColor: AppColors.cream,
       appBar: AppBar(
+        actions: [ListenableBuilder(listenable: favorites, builder: (context, _) { final favoriteProduct = createProduct(); final isFavorite = favorites.isFavorite(favoriteProduct); return IconButton(tooltip: isFavorite ? 'Remove from favourites' : 'Add to favourites', onPressed: () => favorites.toggle(favoriteProduct), icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border, color: AppColors.orange)); }),],
         backgroundColor: AppColors.cream,
         elevation: 0,
         foregroundColor: AppColors.forest,

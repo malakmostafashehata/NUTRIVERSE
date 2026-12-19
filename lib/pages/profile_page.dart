@@ -1934,31 +1934,51 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                     'No measurements logged yet.',
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
-                ..._measurements
-                    .take(5)
-                    .map(
-                      (m) => ListTile(
-                        dense: true,
-                        visualDensity: VisualDensity.compact,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          'Waist ${m.waist.round()}cm • Chest ${m.chest.round()}cm • Hips ${m.hips.round()}cm • Fat ${m.bodyFat}%',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: Text(
-                          m.date,
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        trailing: IconButton(
-                          tooltip: 'Delete entry',
-                          icon: const Icon(Icons.delete_outline, size: 18),
-                          onPressed: () => _deleteMeasurement(m),
-                        ),
-                      ),
-                    ),
+                ..._measurements.take(5).map(
+  (m) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Waist ${m.waist.round()}cm • Chest ${m.chest.round()}cm',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                softWrap: true,
+              ),
+              Text(
+                'Hips ${m.hips.round()}cm • Fat ${m.bodyFat}%',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                softWrap: true,
+              ),
+              Text(
+                m.date,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Delete entry',
+          icon: const Icon(Icons.delete_outline, size: 18),
+          onPressed: () => _deleteMeasurement(m),
+        ),
+      ],
+    ),
+  ),
+),
               ],
             ),
           ),

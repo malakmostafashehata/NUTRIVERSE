@@ -513,7 +513,7 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
                                                 data[
                                                     'tags'],
                                               )
-                                            : [],
+                                            : [], categoryId: '',
                                   );
 
                                   cart.add(
