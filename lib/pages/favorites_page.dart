@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
 
 import 'package:nutriverse/state/favorites_store.dart';
 import 'package:nutriverse/core/theme/app_colors.dart';
@@ -9,7 +11,7 @@ class FavoritesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(actions: const [ThemeToggleButton()], 
         title: const Text(
           'My Favourites',
           style: TextStyle(fontWeight: FontWeight.w900),
@@ -28,7 +30,7 @@ class FavoritesPage extends StatelessWidget {
                   Icon(
                     Icons.favorite_border,
                     size: 75,
-                    color: Citrus.bloodOrange,
+                    color: Citrus.tangerine,
                   ),
                   const SizedBox(height: 16),
                   const Text(
@@ -86,7 +88,7 @@ class FavoritesPage extends StatelessWidget {
                     onPressed: () => favorites.remove(product),
                     icon: const Icon(
                       Icons.favorite,
-                      color: Citrus.bloodOrange,
+                      color: Citrus.tangerine,
                     ),
                   ),
                 ),

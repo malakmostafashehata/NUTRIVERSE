@@ -93,14 +93,7 @@ class ProfileService {
       'days',
     ];
     for (final name in collections) {
-      final docs = (await col(name).get()).docs;
-      for (var i = 0; i < docs.length; i += 400) {
-        final batch = _db.batch();
-        for (final d in docs.skip(i).take(400)) {
-          batch.delete(d.reference);
-        }
-        await batch.commit();
-      }
+      await _deleteDocs((await col(name).get()).docs);
     }
     const fields = [
       'gender',
@@ -125,6 +118,56 @@ class ProfileService {
       'uid': uid,
       for (final f in fields) f: FieldValue.delete(),
     }, SetOptions(merge: true));
+  }
+
+  Future<void> _deleteDocs(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) async {
+    for (var i = 0; i < docs.length; i += 400) {
+      final batch = _db.batch();
+      for (final d in docs.skip(i).take(400)) {
+        batch.delete(d.reference);
+      }
+      await batch.commit();
+    }
+  }
+
+  /// Removes EVERYTHING that belongs to the signed-in user: the profile and all
+  /// its sub-collections, the cart, saved recipes, orders and community posts.
+  /// Call this BEFORE deleting the login itself (the rules need a signed-in user).
+  Future<void> deleteAccountData() async {
+    final id = uid;
+
+    // Everything stored under users/{uid}
+    const subCollections = [
+      'weights',
+      'measurements',
+      'conditions',
+      'medications',
+      'indicators',
+      'foodLogs',
+      'habits',
+      'days',
+      'cart',
+      'favorites',
+      'savedRecipes',
+    ];
+    for (final name in subCollections) {
+      await _deleteDocs((await col(name).get()).docs);
+    }
+
+    // Orders are stored in their own collection, tagged with the user id.
+    await _deleteDocs(
+      (await _db.collection('orders').where('userId', isEqualTo: id).get()).docs,
+    );
+
+    // The user's own community posts.
+    await _deleteDocs(
+      (await _db.collection('posts').where('authorId', isEqualTo: id).get()).docs,
+    );
+
+    // Finally the profile document itself.
+    await _user.delete();
   }
 
   Future<void> saveDay(String key, Map<String, dynamic> data) =>

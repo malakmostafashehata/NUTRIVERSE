@@ -1,3 +1,5 @@
+import 'package:nutriverse/core/l10n.dart' show tr;
+
 /// Central place for every form-validation rule in the app.
 /// Each validator returns `null` when the value is valid, otherwise a short
 /// message that tells the user exactly how to fix it.
@@ -13,10 +15,10 @@ class Validators {
 
   static String? email(String? value) {
     final v = (value ?? '').trim();
-    if (v.isEmpty) return 'Enter your email address';
-    if (v.length > 254) return 'Email is too long';
+    if (v.isEmpty) return tr('Enter your email address');
+    if (v.length > 254) return tr('Email is too long');
     if (v.contains(' ') || !_email.hasMatch(v)) {
-      return 'Enter a valid email, like name@example.com';
+      return tr('Enter a valid email, like name@example.com');
     }
     return null;
   }
@@ -26,11 +28,11 @@ class Validators {
 
   static String? fullName(String? value) {
     final v = (value ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (v.isEmpty) return 'Enter your full name';
-    if (v.length < 2) return 'Name must be at least 2 characters';
-    if (v.length > 50) return 'Name must be 50 characters or fewer';
+    if (v.isEmpty) return tr('Enter your full name');
+    if (v.length < 2) return tr('Name must be at least 2 characters');
+    if (v.length > 50) return tr('Name must be 50 characters or fewer');
     if (!_name.hasMatch(v)) {
-      return 'Use letters only (no numbers or symbols)';
+      return tr('Use letters only (no numbers or symbols)');
     }
     return null;
   }
@@ -57,8 +59,8 @@ class Validators {
 
   static String? phone(String? value) {
     final v = _cleanPhone(value ?? '');
-    if (v.isEmpty) return 'Enter your mobile number';
-    if (!_phone.hasMatch(v)) return 'Enter 11 digits starting with 01';
+    if (v.isEmpty) return tr('Enter your mobile number');
+    if (!_phone.hasMatch(v)) return tr('Enter 11 digits starting with 01');
     return null;
   }
 
@@ -83,31 +85,31 @@ class Validators {
   /// Strong-password rules, used when creating an account.
   static String? newPassword(String? value) {
     final p = value ?? '';
-    if (p.isEmpty) return 'Create a password';
-    if (p.contains(RegExp(r'\s'))) return 'Password cannot contain spaces';
+    if (p.isEmpty) return tr('Create a password');
+    if (p.contains(RegExp(r'\s'))) return tr('Password cannot contain spaces');
     if (p.length > passwordMax) {
       return 'Password must be $passwordMax characters or fewer';
     }
     if (p.length < passwordMin) {
       return 'Password must be at least $passwordMin characters';
     }
-    if (!RegExp(r'[A-Z]').hasMatch(p)) return 'Add at least one uppercase letter';
-    if (!RegExp(r'[a-z]').hasMatch(p)) return 'Add at least one lowercase letter';
-    if (!RegExp(r'\d').hasMatch(p)) return 'Add at least one number';
+    if (!RegExp(r'[A-Z]').hasMatch(p)) return tr('Add at least one uppercase letter');
+    if (!RegExp(r'[a-z]').hasMatch(p)) return tr('Add at least one lowercase letter');
+    if (!RegExp(r'\d').hasMatch(p)) return tr('Add at least one number');
     return null;
   }
 
   /// Login only checks that something was typed. Showing complexity rules
   /// here would tell an attacker what a valid password looks like.
   static String? loginPassword(String? value) {
-    if (value == null || value.isEmpty) return 'Enter your password';
+    if (value == null || value.isEmpty) return tr('Enter your password');
     return null;
   }
 
   static String? Function(String?) confirmPassword(String Function() original) {
     return (value) {
-      if (value == null || value.isEmpty) return 'Confirm your password';
-      if (value != original()) return 'Passwords do not match';
+      if (value == null || value.isEmpty) return tr('Confirm your password');
+      if (value != original()) return tr('Passwords do not match');
       return null;
     };
   }

@@ -1,15 +1,28 @@
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
 import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../state/shell.dart';
 
-// Supplied at run time: --dart-define=GEMINI_API_KEY=your_key
-// A dart-define is still readable inside a built app. Use a backend proxy for release.
+// The key is NOT written in the code. Supply it when you start the app:
+//   flutter run --dart-define-from-file=env.json      (copy env.json.example first)
+// A dart-define is still readable inside a built app, so for a public release
+// move the call to a small backend instead.
 const _apiKey = String.fromEnvironment('GEMINI_API_KEY');
 const _model = String.fromEnvironment('GEMINI_MODEL', defaultValue: 'gemini-3.5-flash-lite');
+
+class _GeminiHttpError implements Exception {
+  _GeminiHttpError(this.status, this.body);
+  final int status;
+  final String body;
+  @override
+  String toString() => 'Gemini HTTP $status: $body';
+}
 
 class DietChatPage extends StatefulWidget {
   const DietChatPage({super.key});
@@ -76,11 +89,42 @@ class _DietChatPageState extends State<DietChatPage> {
       debugPrint('Diet coach: $e');
       if (!mounted) return;
       if (_input.text.isEmpty) _input.text = prompt;
-      setState(() => _error = _apiKey.isEmpty
-          ? 'The coach is not set up: no API key was provided.'
-          : 'Could not reach the coach. Please try again.');
+      setState(() => _error = _friendlyError(e));
     }
     if (mounted) setState(() => _pending = null);
+  }
+
+  /// Turns a failure into a message that says what to fix.
+  String _friendlyError(Object e) {
+    if (_apiKey.isEmpty) {
+      return 'The coach has no API key. Start the app with '
+          '--dart-define-from-file=env.json (see env.json.example) or run it '
+          'from VS Code with the "NutriVerse (with Gemini key)" launch profile.';
+    }
+    if (e is _GeminiHttpError) {
+      switch (e.status) {
+        case 400:
+          return 'Gemini rejected the request (400). The API key is probably '
+              'invalid or was copied with extra characters.';
+        case 401:
+        case 403:
+          return 'Gemini refused this API key (${e.status}). It may be revoked, '
+              'restricted to other apps, or the Generative Language API is not '
+              'enabled for its project.';
+        case 404:
+          return 'The model "$_model" was not found. Set GEMINI_MODEL to a '
+              'model your key can use, for example gemini-2.5-flash.';
+        case 429:
+          return 'Gemini says the free quota is used up (429). Wait a minute '
+              'and try again.';
+        default:
+          return 'Gemini returned an error (${e.status}). Please try again.';
+      }
+    }
+    if (e is TimeoutException) {
+      return 'The coach took too long to answer. Check your internet and try again.';
+    }
+    return 'Could not reach the coach. Check your internet connection.';
   }
 
   Future<String> _fetch(String prompt) async {
@@ -115,7 +159,7 @@ class _DietChatPageState extends State<DietChatPage> {
         .timeout(const Duration(seconds: 30));
 
     if (response.statusCode != 200) {
-      throw Exception('HTTP ${response.statusCode}: ${response.body}');
+      throw _GeminiHttpError(response.statusCode, response.body);
     }
     final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     final parts = (data['candidates'] as List?)?.firstOrNull?['content']?['parts'] as List?;
@@ -142,7 +186,7 @@ class _DietChatPageState extends State<DietChatPage> {
     ];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(actions: const [ThemeToggleButton()], 
         title: const Row(children: [
           CircleAvatar(backgroundColor: Color(0xFFD8D92E), child: Icon(Icons.eco, color: Color(0xFF14220C))),
           SizedBox(width: 12),
@@ -212,7 +256,7 @@ class _DietChatPageState extends State<DietChatPage> {
               IconButton.filled(
                 tooltip: 'Send',
                 onPressed: _pending == null ? () => _send() : null,
-                icon: const Icon(Icons.send_rounded),
+                icon: const Icon(Icons.send, color: Colors.white),
               ),
             ]),
           ),

@@ -153,6 +153,7 @@ class PlannedMeal {
   int fats;
   double price;
   String? productId;
+  String? imageUrl;
   bool eaten;
   bool skipped;
   PlannedMeal({
@@ -166,6 +167,7 @@ class PlannedMeal {
     required this.fats,
     required this.price,
     this.productId,
+    this.imageUrl,
     this.eaten = false,
     this.skipped = false,
   });

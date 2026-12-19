@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
 import 'package:flutter/services.dart';
 
 import 'package:nutriverse/core/theme/app_theme.dart';
@@ -56,7 +57,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             child: const Text(
               'NUTRIVERSE',
               style: TextStyle(
-                color: Color(0xFFFF4A01),
+                color: Color(0xFFFF8B00),
                 fontSize: 36,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 4,

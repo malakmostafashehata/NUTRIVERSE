@@ -15,7 +15,10 @@ class Citrus {
   static const Color cream = Color(0xFFF8F7F2);
 
   static const Color tangerine = Color(0xFFFF8B00);
-  static const Color bloodOrange = Color(0xFFFF4A01);
+  /// The ONE orange of the app. `bloodOrange` is kept only as an alias so
+  /// old code keeps compiling - it is exactly the same color as `tangerine`.
+  static const Color orange = tangerine;
+  static const Color bloodOrange = tangerine;
   static const Color lemon = Color(0xFFFFD900);
 
   // ============================================================
@@ -61,7 +64,7 @@ class AppColors {
   static const Color sage = Citrus.sage;
   static const Color cream = Citrus.cream;
   static const Color peach = Citrus.tangerine;
-  static const Color orange = Citrus.bloodOrange;
+  static const Color orange = Citrus.tangerine;
   static const Color yellow = Citrus.lemon;
 
   static const Color darkText = Citrus.ink;

@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -7,15 +10,17 @@ import '../state/cart_store.dart';
 import '../state/order_store.dart';
 import '../state/shell.dart';
 import '../core/theme/app_colors.dart';
+import '../services/profile_service.dart';
+import 'add_card_page.dart';
 import 'location_picker_page.dart';
 
-const double _deliveryFee = 30;
-const _times = [
-  'As soon as possible',
-  'In 30 minutes',
-  'In 1 hour',
-  'In 2 hours',
-];
+/// Every delivery time has its own fee: the sooner it arrives, the more it costs.
+const Map<String, double> _timeFees = {
+  'As soon as possible': 60,
+  'In 30 minutes': 45,
+  'In 1 hour': 30,
+};
+final _times = _timeFees.keys.toList();
 
 class OrderPage extends StatefulWidget {
   const OrderPage({super.key});
@@ -31,11 +36,13 @@ class _OrderPageState extends State<OrderPage> {
   String _when = _times.first;
   LatLng? _point;
   bool _pointError = false;
+  bool _byMap = true; // true: pick on the map, false: type the address
   bool _savingOrder = false;
 
   int? _preset;
   bool _other = false;
   bool _visa = false;
+  SavedCard? _card;
 
   final _name = TextEditingController();
   final _phone = TextEditingController();
@@ -75,7 +82,7 @@ class _OrderPageState extends State<OrderPage> {
     super.dispose();
   }
 
-  double get _fee => _delivery ? _deliveryFee : 0;
+  double get _fee => _delivery ? (_timeFees[_when] ?? 30) : 0;
 
   double get _total => cart.total + _fee;
 
@@ -121,7 +128,7 @@ class _OrderPageState extends State<OrderPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text(text)),
+        SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
       );
   }
 
@@ -241,6 +248,8 @@ class _OrderPageState extends State<OrderPage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          duration: const Duration(seconds: 2),
+          persist: false,
           content: Text('${o.id} removed from your records'),
           action: SnackBarAction(
             label: 'Undo',
@@ -267,6 +276,8 @@ class _OrderPageState extends State<OrderPage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          duration: const Duration(seconds: 2),
+          persist: false,
           content: const Text('Cart cleared'),
           action: SnackBarAction(
             label: 'Undo',
@@ -278,13 +289,63 @@ class _OrderPageState extends State<OrderPage> {
       );
   }
 
+  /// (full name, normalized phone) from the signed-in user's profile,
+  /// or null when the profile has no valid name or phone yet.
+  Future<(String, String)?> _contactFromProfile() async {
+    String name = '';
+    String phone = '';
+    try {
+      final p = await ProfileService.instance.getProfile();
+      name = (p['fullName'] as String?)?.trim() ?? '';
+      phone = (p['phone'] as String?)?.trim() ?? '';
+    } catch (e) {
+      debugPrint('Could not read the profile for the order: $e');
+    }
+    if (name.isEmpty) {
+      name = FirebaseAuth.instance.currentUser?.displayName?.trim() ?? '';
+    }
+    if (name.length < 2 || _vPhone(phone) != null) return null;
+    return (name, _normalizePhone(phone));
+  }
+
+  void _contactMissing() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 3),
+          persist: false,
+          content: const Text(
+            'Your profile needs a name and a valid mobile number before you can order.',
+          ),
+          action: SnackBarAction(
+            label: tr('Go to profile'),
+            onPressed: () => tabIndex.value = 1,
+          ),
+        ),
+      );
+  }
+
+  Future<void> _pickCard() async {
+    final card = await Navigator.push<SavedCard>(
+      context,
+      MaterialPageRoute(builder: (_) => const AddCardPage()),
+    );
+    if (card != null && mounted) {
+      setState(() {
+        _card = card;
+        _visa = true;
+      });
+    }
+  }
+
   Future<void> _confirm() async {
     if (_savingOrder) return;
 
     FocusScope.of(context).unfocus();
 
     final formOk = _form.currentState?.validate() ?? false;
-    final pointOk = !_delivery || _point != null;
+    final pointOk = !_delivery || !_byMap || _point != null;
 
     setState(() {
       _pointError = !pointOk;
@@ -300,10 +361,27 @@ class _OrderPageState extends State<OrderPage> {
       return;
     }
 
-    final total = _total;
-    final paid = _visa ? total : _paidWith(total);
+    // Name and phone are taken from the profile - the customer already
+    // entered them when signing up, so they are not asked again.
+    final contact = await _contactFromProfile();
+    if (!mounted) return;
+    if (contact == null) {
+      _contactMissing();
+      return;
+    }
+    _name.text = contact.$1;
+    _phone.text = contact.$2;
 
-    if (!_visa && paid < total) {
+    if (_visa && _card == null) {
+      _say('Add a card to pay by Visa');
+      await _pickCard();
+      return;
+    }
+
+    final total = _total;
+    final paid = _visa ? _paidWith(total) : total;
+
+    if (paid < total) {
       _say('The payment amount must cover the total.');
       return;
     }
@@ -311,11 +389,13 @@ class _OrderPageState extends State<OrderPage> {
     final address = !_delivery
         ? ''
         : [
-            _street.text.trim(),
+            if (!_byMap) _street.text.trim(),
             'Building ${_building.text.trim()}',
             'Floor ${_floor.text.trim()}',
             'Apartment ${_apt.text.trim()}',
-            _area.text.trim(),
+            if (!_byMap) _area.text.trim(),
+            if (_byMap && _point != null)
+              'Pin ${_point!.latitude.toStringAsFixed(5)}, ${_point!.longitude.toStringAsFixed(5)}',
             if (_landmark.text.trim().isNotEmpty)
               'Near ${_landmark.text.trim()}',
           ].join(', ');
@@ -332,13 +412,15 @@ class _OrderPageState extends State<OrderPage> {
       name: _name.text.trim(),
       phone: _normalizePhone(_phone.text),
       address: address,
-      point: _delivery ? _point : null,
+      point: (_delivery && _byMap) ? _point : null,
       notes: _notes.text.trim(),
       subtotal: cart.total,
       fee: _fee,
       total: total,
       paidWith: paid,
       visa: _visa,
+      cardBrand: _visa ? _card!.brand : '',
+      cardLast4: _visa ? _card!.last4 : '',
     );
 
     setState(() {
@@ -681,7 +763,7 @@ class _OrderPageState extends State<OrderPage> {
         Row(
           children: [
             TextButton.icon(
-              onPressed: () => tabIndex.value = 1,
+              onPressed: () => tabIndex.value = 0,
               icon: const Icon(Icons.add),
               label: const Text('Add more'),
             ),
@@ -746,7 +828,9 @@ class _OrderPageState extends State<OrderPage> {
           children: [
             for (final t in _times)
               ChoiceChip(
-                label: Text(t),
+                label: Text(
+                  _delivery ? '${tr(t)} \u00b7 ${_timeFees[t]!.round()} ${tr('EGP')}' : tr(t),
+                ),
                 selected: _when == t,
                 onSelected: (_) {
                   setState(() {
@@ -760,110 +844,90 @@ class _OrderPageState extends State<OrderPage> {
     );
   }
 
-  Widget _contactSection() {
-    return _section(
-      'Contact',
-      Icons.person_outline,
-      [
-        _field(
-          _name,
-          'Full name',
-          icon: Icons.badge_outlined,
-          validator: _vName,
-          maxLength: 60,
-          caps: TextCapitalization.words,
-        ),
-        _gap(),
-        _field(
-          _phone,
-          'Phone number',
-          icon: Icons.phone_outlined,
-          hint: '01XXXXXXXXX',
-          type: TextInputType.phone,
-          maxLength: 16,
-          validator: _vPhone,
-          formatters: [
-            FilteringTextInputFormatter.allow(
-              RegExp(r'[0-9+\s-]'),
-            ),
-          ],
-          action: _delivery
-              ? TextInputAction.next
-              : TextInputAction.done,
-        ),
-      ],
-    );
-  }
-
   Widget _addressSection() {
     return _section(
       'Delivery address',
       Icons.location_on_outlined,
       [
-        OutlinedButton.icon(
-          onPressed: _pick,
-          style: _pointError
-              ? OutlinedButton.styleFrom(
-                  side: const BorderSide(
-                    color: Citrus.bloodOrange,
-                    width: 1.5,
-                  ),
-                )
-              : null,
-          icon: Icon(
-            _point == null
-                ? Icons.map_outlined
-                : Icons.check_circle,
-            color: _point == null
-                ? null
-                : Citrus.leaf,
-          ),
-          label: Text(
-            _point == null
-                ? 'Choose location on map'
-                : '${_point!.latitude.toStringAsFixed(5)}, '
-                    '${_point!.longitude.toStringAsFixed(5)} '
-                    '(change)',
+        // Either pick the place on the map, or type it - never both.
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(
+                value: true,
+                label: Text('Pick on map'),
+                icon: Icon(Icons.map_outlined),
+              ),
+              ButtonSegment(
+                value: false,
+                label: Text('Type address'),
+                icon: Icon(Icons.edit_location_alt_outlined),
+              ),
+            ],
+            selected: {_byMap},
+            onSelectionChanged: (v) {
+              setState(() {
+                _byMap = v.first;
+                _pointError = false;
+              });
+            },
           ),
         ),
-        if (_pointError)
-          const Padding(
-            padding: EdgeInsets.only(
-              top: 6,
-              left: 4,
+        _gap(),
+        if (_byMap) ...[
+          OutlinedButton.icon(
+            onPressed: _pick,
+            style: _pointError
+                ? OutlinedButton.styleFrom(
+                    side: const BorderSide(
+                      color: Citrus.bloodOrange,
+                      width: 1.5,
+                    ),
+                  )
+                : null,
+            icon: Icon(
+              _point == null ? Icons.map_outlined : Icons.check_circle,
+              color: _point == null ? null : Citrus.leaf,
             ),
-            child: Text(
-              'Pick your location on the map',
-              style: TextStyle(
-                color: Citrus.bloodOrange,
-                fontSize: 12.5,
+            label: Text(
+              _point == null
+                  ? 'Choose location on map'
+                  : '${_point!.latitude.toStringAsFixed(5)}, '
+                      '${_point!.longitude.toStringAsFixed(5)} '
+                      '(change)',
+            ),
+          ),
+          if (_pointError)
+            const Padding(
+              padding: EdgeInsets.only(top: 6, left: 4),
+              child: Text(
+                'Pick your location on the map',
+                style: TextStyle(
+                  color: Citrus.bloodOrange,
+                  fontSize: 12.5,
+                ),
               ),
             ),
+        ] else ...[
+          _field(
+            _area,
+            'Area / district',
+            icon: Icons.location_city_outlined,
+            maxLength: 50,
+            caps: TextCapitalization.words,
+            validator: (v) => _required(v, 'your area'),
           ),
-        _gap(),
-        _field(
-          _area,
-          'Area / district',
-          icon: Icons.location_city_outlined,
-          maxLength: 50,
-          caps: TextCapitalization.words,
-          validator: (v) => _required(
-            v,
-            'your area',
+          _gap(),
+          _field(
+            _street,
+            'Street name',
+            icon: Icons.signpost_outlined,
+            maxLength: 80,
+            caps: TextCapitalization.words,
+            validator: (v) => _required(v, 'the street name'),
           ),
-        ),
-        _gap(),
-        _field(
-          _street,
-          'Street name',
-          icon: Icons.signpost_outlined,
-          maxLength: 80,
-          caps: TextCapitalization.words,
-          validator: (v) => _required(
-            v,
-            'the street name',
-          ),
-        ),
+        ],
         _gap(),
         Row(
           crossAxisAlignment:
@@ -927,6 +991,55 @@ class _OrderPageState extends State<OrderPage> {
     );
   }
 
+  Widget _cardTile() {
+    final cs = Theme.of(context).colorScheme;
+    final card = _card;
+    if (card == null) {
+      return OutlinedButton.icon(
+        onPressed: _pickCard,
+        icon: const Icon(Icons.add_card_outlined),
+        label: const Text('Add card'),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          shape: const StadiumBorder(),
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          CardBrandBadge(card.brand, height: 30),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '\u2022\u2022\u2022\u2022 ${card.last4}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    letterSpacing: 1,
+                  ),
+                ),
+                Text(
+                  '${tr('Expires')} ${card.expiry}',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: _pickCard, child: const Text('Change')),
+        ],
+      ),
+    );
+  }
+
   Widget _paymentSection() {
     final total = _total;
     final presets = _cashOptions(total);
@@ -961,17 +1074,20 @@ class _OrderPageState extends State<OrderPage> {
                 setState(() {
                   _visa = true;
                 });
+                if (_card == null) _pickCard();
               },
             ),
           ],
         ),
         _gap(),
-        if (_visa)
+        if (_visa) ...[
+          _cardTile(),
+          const SizedBox(height: 8),
           Text(
             'Pay ${_egp(total)} by card '
             '${_delivery ? 'when your order arrives' : 'at pickup'}.',
-          )
-        else ...[
+          ),
+          _gap(),
           const Text(
             'I will pay with',
             style: TextStyle(
@@ -1061,7 +1177,11 @@ class _OrderPageState extends State<OrderPage> {
               ),
             ],
           ),
-        ],
+        ] else
+          Text(
+            'Pay ${_egp(total)} in cash '
+            '${_delivery ? 'when your order arrives' : 'at pickup'}.',
+          ),
       ],
     );
   }
@@ -1246,7 +1366,9 @@ class _OrderPageState extends State<OrderPage> {
             line(
               'Payment',
               o.visa
-                  ? 'Visa'
+                  ? (o.cardLast4.isEmpty
+                      ? 'Visa'
+                      : '${o.cardBrand.isEmpty ? 'Card' : o.cardBrand} \u2022\u2022\u2022\u2022 ${o.cardLast4}')
                   : o.change > 0
                       ? 'Cash, paying '
                           '${_egp(o.paidWith)} '
@@ -1321,7 +1443,7 @@ class _OrderPageState extends State<OrderPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(actions: const [ThemeToggleButton()], 
         title: const Text(
           'Order',
           style: TextStyle(
@@ -1365,7 +1487,6 @@ class _OrderPageState extends State<OrderPage> {
                         children: [
                           _itemsSection(),
                           _typeSection(),
-                          _contactSection(),
                           if (_delivery)
                             _addressSection(),
                           _paymentSection(),

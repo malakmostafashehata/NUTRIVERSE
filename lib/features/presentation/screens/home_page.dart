@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
 
 import 'package:nutriverse/data/products.dart';
 import 'package:nutriverse/state/cart_store.dart';
@@ -135,7 +137,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
-        actions: [
+        actions: [ThemeToggleButton(), 
         IconButton(tooltip: 'Favourites', onPressed: () { Navigator.push(context, MaterialPageRoute(builder: (_) => const FavoritesPage())); }, icon: const Icon(Icons.favorite_border, color: Citrus.bloodOrange)),
           ListenableBuilder(
             listenable: cart,
@@ -648,20 +650,7 @@ class _HomePageState extends State<HomePage> {
                         foregroundColor: Colors.white,
                       ),
                       onPressed: () => _add(p),
-                      icon: const Icon(Icons.add, size: 22),
-                    ),
-                  ),
-                  Positioned(
-                    right: 6,
-                    bottom: 6,
-                    child: IconButton.filled(
-                      tooltip: 'Add ${p.name}',
-                       style: IconButton.styleFrom(
-                         backgroundColor: Citrus.forest,
-                         foregroundColor: Colors.white,
-                       ),
-                      onPressed: () => _add(p),
-                      icon: const Icon(Icons.add, size: 22),
+                      icon: const Icon(Icons.add, size: 22, color: Colors.white),
                     ),
                   ),
                 ],
@@ -815,6 +804,7 @@ class _HomePageState extends State<HomePage> {
                           icon: const Icon(
                             Icons.add,
                             size: 22,
+                            color: Colors.white,
                           ),
                         ),
                     ],

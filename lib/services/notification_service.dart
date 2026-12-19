@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:nutriverse/core/l10n.dart' show tr;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -67,6 +68,7 @@ class NotificationService {
       importance: Importance.high,
       priority: Priority.high,
     ),
+    iOS: DarwinNotificationDetails(),
   );
 
   Future<void> init() async {
@@ -80,7 +82,14 @@ class NotificationService {
       tz.setLocalLocation(tz.getLocation('Africa/Cairo'));
     }
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
-    await _plugin.initialize(const InitializationSettings(android: android));
+    const ios = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+    await _plugin.initialize(
+      const InitializationSettings(android: android, iOS: ios),
+    );
     _ready = true;
   }
 
@@ -91,7 +100,11 @@ class NotificationService {
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     final granted = await android?.requestNotificationsPermission();
-    return granted ?? true;
+    final ios = _plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    final iosGranted =
+        await ios?.requestPermissions(alert: true, badge: true, sound: true);
+    return (granted ?? true) && (iosGranted ?? true);
   }
 
   tz.TZDateTime _next(int hour, int minute) {
@@ -127,8 +140,8 @@ class NotificationService {
     await init();
     await _plugin.show(
       9999,
-      'NutriVerse',
-      'Reminders are working.',
+      tr('NutriVerse'),
+      tr('Reminders are working.'),
       _details,
     );
   }

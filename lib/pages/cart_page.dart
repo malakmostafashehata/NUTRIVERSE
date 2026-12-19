@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
 
 import '../data/products.dart';
 import '../state/cart_store.dart';
@@ -12,7 +14,7 @@ class CartPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Your cart', style: TextStyle(fontWeight: FontWeight.w900))),
+      appBar: AppBar(actions: const [ThemeToggleButton()], title: const Text('Your cart', style: TextStyle(fontWeight: FontWeight.w900))),
       body: ListenableBuilder(
         listenable: cart,
         builder: (context, _) {
@@ -146,7 +148,7 @@ class CartPage extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Stack(children: [
             _image(p.imageUrl, 140, 140),
-            Positioned(right: 4, bottom: 4, child: IconButton.filled(tooltip: 'Add ${p.name}', onPressed: () => cart.add(p), icon: const Icon(Icons.add))),
+            Positioned(right: 4, bottom: 4, child: IconButton.filled(tooltip: 'Add ${p.name}', style: IconButton.styleFrom(backgroundColor: Citrus.forest, foregroundColor: Colors.white), onPressed: () => cart.add(p), icon: const Icon(Icons.add, color: Colors.white))),
           ]),
           const SizedBox(height: 6),
           Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),

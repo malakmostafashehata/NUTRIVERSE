@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
 import '../../../data/products.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../state/cart_store.dart';
@@ -52,7 +54,7 @@ class _ShopMenuScreenState extends State<ShopMenuScreen> {
           ),
         ),
 
-        actions: [
+        actions: [ThemeToggleButton(), 
           IconButton(
             onPressed: () {
               // No message.

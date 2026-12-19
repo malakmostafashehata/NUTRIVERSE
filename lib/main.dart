@@ -1,9 +1,10 @@
-
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'firebase_options.dart';
 import 'state/shell.dart';
+import 'core/l10n.dart';
 import 'core/theme/app_theme.dart';
 import 'features/presentation/screens/welcome_screen.dart';
 
@@ -22,18 +23,28 @@ class NutriverseApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: appThemeMode,
-      builder: (context, mode, _) => MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'NUTRIVERSE',
+    // Rebuilds when either the light/dark mode or the language changes.
+    return ListenableBuilder(
+      listenable: Listenable.merge([appThemeMode, appLocale]),
+      builder: (context, _) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'NUTRIVERSE',
 
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: mode,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: appThemeMode.value,
 
-      home: const WelcomeScreen(),
-    ),
+        // English / Arabic. Arabic switches the whole app to right-to-left.
+        locale: appLocale.value,
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+
+        home: const WelcomeScreen(),
+      ),
     );
   }
 }

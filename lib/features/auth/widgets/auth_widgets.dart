@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
 
 import 'package:nutriverse/core/theme/app_colors.dart';
 import 'package:nutriverse/core/validators.dart';
@@ -36,7 +38,12 @@ class AuthShell extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: showBack ? AppBar() : null,
+      appBar: AppBar(
+        actions: const [ThemeToggleButton()],
+        backgroundColor: showBack ? null : Colors.transparent,
+        scrolledUnderElevation: 0,
+        automaticallyImplyLeading: showBack,
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

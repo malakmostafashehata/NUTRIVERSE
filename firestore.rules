@@ -38,6 +38,25 @@ service cloud.firestore {
       }
     }
 
+    // ---------- Shop ----------
+    // The menu is public to read; only the admin seed script (service account,
+    // which bypasses these rules) can change products.
+    match /products/{id} { allow read: if true; allow write: if false; }
+    match /categories/{id} { allow read: if true; allow write: if false; }
+
+    // ---------- Orders ----------
+    // An order belongs to the user who placed it. Nobody can read or change
+    // somebody else's order.
+    match /orders/{orderId} {
+      allow create: if request.auth != null
+        && request.resource.data.userId == request.auth.uid;
+      allow read, delete: if request.auth != null
+        && resource.data.userId == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid;
+    }
+
     match /recipes/{id}  { allow read: if true; allow write: if false; }
     match /articles/{id} { allow read: if true; allow write: if false; }
   }

@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
 
 import '../../../core/theme/app_colors.dart';
 import 'product_details_page.dart';
@@ -18,7 +20,7 @@ class CategoryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.cream,
-      appBar: AppBar(
+      appBar: AppBar(actions: const [ThemeToggleButton()], 
         backgroundColor: AppColors.cream,
         elevation: 0,
         foregroundColor: AppColors.forest,
@@ -255,7 +257,7 @@ class _ProductCard extends StatelessWidget {
                                 .local_fire_department,
                             size: 15,
                             color:
-                                AppColors.peach,
+                                AppColors.orange,
                           ),
                           const SizedBox(
                             width: 4,
@@ -285,7 +287,7 @@ class _ProductCard extends StatelessWidget {
                               fontWeight:
                                   FontWeight.bold,
                               color:
-                                  AppColors.peach,
+                                  AppColors.orange,
                             ),
                           ),
                           Container(

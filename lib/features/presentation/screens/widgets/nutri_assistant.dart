@@ -1,7 +1,8 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
 import 'package:nutriverse/state/shell.dart';
 
 class NutriAssistant extends StatefulWidget {
@@ -18,6 +19,9 @@ class NutriAssistant extends StatefulWidget {
 
 class _NutriAssistantState extends State<NutriAssistant>
     with SingleTickerProviderStateMixin {
+  /// How often Nutri pops up (also the wait before the very first popup).
+  static const Duration _popupEvery = Duration(minutes: 5);
+
   Timer? _popupTimer;
   Timer? _hideTimer;
 
@@ -46,7 +50,7 @@ class _NutriAssistantState extends State<NutriAssistant>
     );
 
     if (widget.currentTabIndex != 2) {
-      _scheduleNextPopup(const Duration(seconds: 20));
+      _scheduleNextPopup(_popupEvery);
     }
   }
 
@@ -83,7 +87,7 @@ class _NutriAssistantState extends State<NutriAssistant>
             (_questionIndex + 1) % _questions.length;
       });
 
-      _scheduleNextPopup(const Duration(seconds: 60));
+      _scheduleNextPopup(_popupEvery);
     });
   }
 
@@ -108,7 +112,7 @@ class _NutriAssistantState extends State<NutriAssistant>
           (_questionIndex + 1) % _questions.length;
     });
 
-    _scheduleNextPopup(const Duration(seconds: 60));
+    _scheduleNextPopup(_popupEvery);
   }
 
   @override
@@ -125,7 +129,7 @@ class _NutriAssistantState extends State<NutriAssistant>
         });
       }
     } else if (oldWidget.currentTabIndex == 2) {
-      _scheduleNextPopup(const Duration(seconds: 20));
+      _scheduleNextPopup(_popupEvery);
     }
   }
 

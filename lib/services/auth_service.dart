@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import 'profile_service.dart';
+
 /// A user-facing error. `message` is always safe to show on screen.
 class AuthException implements Exception {
   const AuthException(this.message);
@@ -121,6 +123,53 @@ class AuthService {
   }
 
   Future<void> signOut() => _auth.signOut();
+
+  /// Permanently deletes the signed-in account and all its data.
+  ///
+  /// Firebase only allows this for a recent login, so the password is asked
+  /// again and checked first. Order: 1) check the password, 2) delete the
+  /// user's data (needs the login), 3) delete the login itself.
+  Future<void> deleteAccount({required String password}) async {
+    final user = _auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw const AuthException('Not signed in');
+    }
+
+    try {
+      await user
+          .reauthenticateWithCredential(
+            EmailAuthProvider.credential(email: email, password: password),
+          )
+          .timeout(_timeout);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'wrong-password' ||
+          e.code == 'invalid-credential' ||
+          e.code == 'invalid-login-credentials') {
+        throw const AuthException('Wrong password. Please try again.');
+      }
+      throw AuthException(_message(e.code));
+    } on TimeoutException {
+      throw const AuthException(_slow);
+    }
+
+    try {
+      await ProfileService.instance.deleteAccountData();
+      await user.delete();
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') {
+        throw const AuthException(
+          'For your security, please log in again and then delete your account.',
+        );
+      }
+      throw AuthException(_message(e.code));
+    } on FirebaseException catch (e) {
+      debugPrint('Delete account data failed: ${e.code} ${e.message}');
+      throw const AuthException(
+        'Could not delete your account. Check your connection and try again.',
+      );
+    }
+  }
 
   // ------------------------------------------------------------- messages
   static const _generic = 'Something went wrong. Please try again.';

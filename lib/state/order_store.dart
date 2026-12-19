@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -30,6 +32,8 @@ class OrderRecord {
   final double total;
   final double paidWith;
   final bool visa;
+  final String cardBrand;
+  final String cardLast4;
 
   const OrderRecord({
     required this.id,
@@ -47,6 +51,8 @@ class OrderRecord {
     required this.total,
     required this.paidWith,
     this.visa = false,
+    this.cardBrand = '',
+    this.cardLast4 = '',
   });
 
   double get change => paidWith - total;
@@ -68,14 +74,21 @@ class OrderStore extends ChangeNotifier {
   final FirebaseAuth _auth =
       FirebaseAuth.instance;
 
-  int _next = 1001;
+  final _random = Random();
 
   OrderStore() {
     loadOrders();
   }
 
+  /// A new order number. It has to be unique across ALL users because every
+  /// order is its own document, so it mixes the clock with random letters.
   String nextId() {
-    return 'NV-${_next++}';
+    final ms = DateTime.now().millisecondsSinceEpoch
+        .toRadixString(36)
+        .toUpperCase();
+    final tail = ms.substring(ms.length - 6);
+    final salt = _random.nextInt(36 * 36).toRadixString(36).toUpperCase().padLeft(2, '0');
+    return 'NV-$tail$salt';
   }
 
   User? get _currentUser {
@@ -120,6 +133,9 @@ class OrderStore extends ChangeNotifier {
         'total': order.total,
 
         'paymentMethod': order.visa ? 'Visa' : 'Cash',
+        // Only the card type and last 4 digits. Never the full number or CVV.
+        'cardBrand': order.cardBrand,
+        'cardLast4': order.cardLast4,
         'paidWith': order.paidWith,
         'change': order.change,
 
@@ -240,14 +256,18 @@ class OrderStore extends ChangeNotifier {
               }
             }
 
-            if (product != null) {
-              lines.add(
-                OrderLine(
-                  product,
-                  quantity > 0 ? quantity : 1,
-                ),
-              );
-            }
+            // Not in the built-in menu: rebuild it from what the order saved.
+            product ??= Product.fromMap(
+              productId,
+              Map<String, dynamic>.from(rawItem),
+            );
+
+            lines.add(
+              OrderLine(
+                product,
+                quantity > 0 ? quantity : 1,
+              ),
+            );
           }
 
           // ----------------------------------------------------
@@ -359,6 +379,8 @@ class OrderStore extends ChangeNotifier {
             total: total,
             paidWith: paidWith,
             visa: visa,
+            cardBrand: data['cardBrand']?.toString() ?? '',
+            cardLast4: data['cardLast4']?.toString() ?? '',
           );
 
           loaded.add(order);
@@ -382,21 +404,6 @@ class OrderStore extends ChangeNotifier {
       orders
         ..clear()
         ..addAll(loaded);
-
-      // --------------------------------------------------------
-      // UPDATE NEXT ORDER NUMBER
-      // --------------------------------------------------------
-
-      for (final order in loaded) {
-        final number = int.tryParse(
-          order.id.replaceFirst('NV-', ''),
-        );
-
-        if (number != null &&
-            number >= _next) {
-          _next = number + 1;
-        }
-      }
 
       notifyListeners();
 

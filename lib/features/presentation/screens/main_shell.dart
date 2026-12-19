@@ -1,5 +1,6 @@
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
 import 'package:nutriverse/features/community/community_page.dart';
 
 import 'package:nutriverse/features/presentation/screens/home_page.dart';
@@ -9,6 +10,7 @@ import 'package:nutriverse/pages/order_page.dart';
 import 'package:nutriverse/pages/profile_page.dart';
 import 'package:nutriverse/state/cart_store.dart';
 import 'package:nutriverse/state/shell.dart';
+import 'package:nutriverse/core/theme/app_colors.dart';
 
 class MainShell extends StatelessWidget {
   const MainShell({super.key});
@@ -55,45 +57,47 @@ class MainShell extends StatelessWidget {
         ),
 
         bottomNavigationBar: ListenableBuilder(
-          listenable: cart,
+          listenable: Listenable.merge([cart, appLocale]),
           builder: (context, _) => NavigationBar(
             selectedIndex: index,
             onDestinationSelected: (i) {
               tabIndex.value = i;
             },
             destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Home',
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: const Icon(Icons.home),
+                label: tr('Home'),
               ),
 
-              const NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person),
-                label: 'Profile',
+              NavigationDestination(
+                icon: const Icon(Icons.person_outline),
+                selectedIcon: const Icon(Icons.person),
+                label: tr('Profile'),
               ),
 
-              const NavigationDestination(
-                icon: Icon(Icons.chat_bubble_outline),
-                selectedIcon: Icon(Icons.chat_bubble),
-                label: 'Chat',
+              NavigationDestination(
+                icon: const Icon(Icons.chat_bubble_outline),
+                selectedIcon: const Icon(Icons.chat_bubble),
+                label: tr('Chat'),
               ),
 
-              const NavigationDestination(
-                icon: Icon(Icons.people_outline),
-                selectedIcon: Icon(Icons.people),
-                label: 'Community',
+              NavigationDestination(
+                icon: const Icon(Icons.people_outline),
+                selectedIcon: const Icon(Icons.people),
+                label: tr('Community'),
               ),
 
               NavigationDestination(
                 icon: Badge.count(
                   count: cart.count,
                   isLabelVisible: cart.count > 0,
+                  backgroundColor: Citrus.tangerine,
+                  textColor: Colors.white,
                   child: const Icon(Icons.shopping_bag_outlined),
                 ),
                 selectedIcon: const Icon(Icons.shopping_bag),
-                label: 'Cart',
+                label: tr('Cart'),
               ),
             ],
           ),

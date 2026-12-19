@@ -1,6 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as m show Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -71,7 +74,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Delivery location')),
+      appBar: AppBar(actions: const [ThemeToggleButton()], title: const Text('Delivery location')),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
@@ -109,7 +112,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
                     child: const Icon(Icons.location_pin, color: Colors.red, size: 44),
                   ),
                 ]),
-              const SimpleAttributionWidget(source: Text('OpenStreetMap contributors')),
+              const SimpleAttributionWidget(source: m.Text('OpenStreetMap contributors')),
             ],
           ),
         ),

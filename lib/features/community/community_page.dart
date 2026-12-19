@@ -1,5 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
 
 import 'package:nutriverse/core/theme/app_colors.dart';
 import 'community_models.dart';
@@ -208,7 +210,7 @@ class CommunityPage extends StatelessWidget {
     return DefaultTabController(
       length: 4,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: AppBar(actions: const [ThemeToggleButton()], 
           title: const Text(
             'Community',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
@@ -604,7 +606,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                   IconButton.filled(
                     tooltip: 'Send',
                     onPressed: _busy ? null : _send,
-                    icon: const Icon(Icons.send_rounded),
+                    icon: const Icon(Icons.send_rounded, color: Colors.white),
                   ),
                 ],
               ),
@@ -920,7 +922,7 @@ class ArticlePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(actions: const [ThemeToggleButton()], ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 540),

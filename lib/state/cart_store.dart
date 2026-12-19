@@ -160,14 +160,10 @@ class CartStore extends ChangeNotifier {
             continue;
           }
 
-          Product? product;
-
-          for (final p in products) {
-            if (p.id == productId) {
-              product = p;
-              break;
-            }
-          }
+          final product = await _resolveProduct(
+            productId,
+            Map<String, dynamic>.from(rawItem),
+          );
 
           if (product == null) {
             debugPrint(
@@ -214,6 +210,42 @@ class CartStore extends ChangeNotifier {
   }
 
   // ============================================================
+  // FIND THE CURRENT PRODUCT DATA
+  // ============================================================
+
+  /// The cart only remembers product ids and quantities. The price, stock and
+  /// photo always come from the shop's `products` collection, so the cart can
+  /// never disagree with the product pages. If the shop cannot be reached we
+  /// fall back to the built-in menu and then to what was saved with the line.
+  Future<Product?> _resolveProduct(
+    String productId,
+    Map<String, dynamic> saved,
+  ) async {
+    try {
+      final doc = await _firestore
+          .collection('products')
+          .doc(productId)
+          .get();
+      final data = doc.data();
+      if (doc.exists && data != null) {
+        if (data['isAvailable'] == false) return null;
+        return Product.fromMap(doc.id, data);
+      }
+    } catch (e) {
+      debugPrint('CART: could not read product $productId: $e');
+    }
+
+    for (final p in products) {
+      if (p.id == productId) return p;
+    }
+
+    if (saved['productName'] != null) {
+      return Product.fromMap(productId, saved);
+    }
+    return null;
+  }
+
+  // ============================================================
   // SAVE CART
   // ============================================================
 
@@ -234,6 +266,13 @@ class CartStore extends ChangeNotifier {
             'productId': entry.key.id,
             'productName': entry.key.name,
             'price': entry.key.price,
+            'stock': entry.key.stock,
+            'categoryId': entry.key.categoryId,
+            'imageUrl': entry.key.imageUrl,
+            'calories': entry.key.calories,
+            'protein': entry.key.protein,
+            'carbs': entry.key.carbs,
+            'fats': entry.key.fats,
             'quantity': entry.value,
           },
       ];

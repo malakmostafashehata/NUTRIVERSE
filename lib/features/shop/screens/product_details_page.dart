@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:nutriverse/core/l10n.dart';
+import 'package:nutriverse/core/theme_toggle.dart';
+import 'package:nutriverse/state/favorites_store.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/products.dart';
 import '../../../state/cart_store.dart';
-import 'package:nutriverse/state/favorites_store.dart';
 
 class ProductDetailsPage extends StatelessWidget {
   final Map<String, dynamic> product;
@@ -34,28 +36,23 @@ class ProductDetailsPage extends StatelessWidget {
     final List tags = product['tags'] is List ? product['tags'] : [];
 
     Product createProduct() {
-      return Product(
-        id: product['id'] ?? '',
-        name: name,
-        price: price,
-        imageUrl: imageUrl,
-        description: description,
-        stock: stock,
-        calories: calories,
-        protein: protein,
-        carbs: carbs,
-        fats: fats,
-        ingredients: List<String>.from(
-          ingredients.map((item) => item.toString()),
-        ),
-        tags: List<String>.from(tags.map((item) => item.toString())), categoryId: '',
+      return Product.fromMap(
+        (product['id'] ?? '').toString(),
+        {
+          ...product,
+          'name': name,
+          'price': price,
+          'imageUrl': imageUrl,
+          'description': description,
+          'stock': stock,
+        },
       );
     }
 
     return Scaffold(
       backgroundColor: AppColors.cream,
       appBar: AppBar(
-        actions: [ListenableBuilder(listenable: favorites, builder: (context, _) { final favoriteProduct = createProduct(); final isFavorite = favorites.isFavorite(favoriteProduct); return IconButton(tooltip: isFavorite ? 'Remove from favourites' : 'Add to favourites', onPressed: () => favorites.toggle(favoriteProduct), icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border, color: AppColors.orange)); }),],
+        actions: [ThemeToggleButton(), ListenableBuilder(listenable: favorites, builder: (context, _) { final favoriteProduct = createProduct(); final isFavorite = favorites.isFavorite(favoriteProduct); return IconButton(tooltip: isFavorite ? 'Remove from favourites' : 'Add to favourites', onPressed: () => favorites.toggle(favoriteProduct), icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border, color: AppColors.orange)); }),],
         backgroundColor: AppColors.cream,
         elevation: 0,
         foregroundColor: AppColors.forest,
@@ -122,7 +119,7 @@ class ProductDetailsPage extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.peach,
+                          color: AppColors.orange,
                         ),
                       ),
                     ],
@@ -251,9 +248,19 @@ class ProductDetailsPage extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: stock > 0
                           ? () {
-                              final cartProduct = createProduct();
-
-                              cart.add(cartProduct);
+                              final added = cart.add(createProduct());
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      added
+                                          ? '$name added to your cart'
+                                          : 'No more $name in stock',
+                                    ),
+                                    duration: const Duration(seconds: 2),
+                                  ),
+                                );
                             }
                           : null,
                       style: ElevatedButton.styleFrom(

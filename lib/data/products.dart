@@ -3,24 +3,37 @@ class Product {
   final String id, name, description, categoryId, imageUrl;
   final double price;
   final int calories, protein, carbs, fats, stock;
-  final List<String> ingredients;
-  final List<String> tags;
+  final List<String> ingredients, tags;
+  const Product({required this.id, required this.name, required this.description, required this.price, this.categoryId = '', required this.calories, required this.protein, required this.carbs, required this.fats, required this.stock, required this.imageUrl, this.ingredients = const [], this.tags = const []});
 
-  const Product({
-    required this.id,
-    required this.name,
-    required this.description,
-    required this.price,
-    required this.categoryId,
-    required this.calories,
-    required this.protein,
-    required this.carbs,
-    required this.fats,
-    required this.stock,
-    required this.imageUrl,
-    this.ingredients = const [],
-    this.tags = const [],
-  });
+  /// Builds a product from a Firestore `products` document (or a saved cart line).
+  factory Product.fromMap(String id, Map<String, dynamic> m) {
+    int i(Object? v) => v is num ? v.toInt() : 0;
+    List<String> l(Object? v) => v is List ? [for (final e in v) e.toString()] : const [];
+    return Product(
+      id: id,
+      name: (m['name'] ?? m['productName'] ?? '').toString(),
+      description: (m['description'] ?? '').toString(),
+      price: m['price'] is num ? (m['price'] as num).toDouble() : 0,
+      categoryId: (m['categoryId'] ?? '').toString(),
+      calories: i(m['calories']),
+      protein: i(m['protein']),
+      carbs: i(m['carbs']),
+      fats: i(m['fats']),
+      stock: i(m['stock']),
+      imageUrl: (m['imageUrl'] ?? '').toString(),
+      ingredients: l(m['ingredients']),
+      tags: l(m['tags']),
+    );
+  }
+
+  // Two Product objects with the same id are the SAME product. Without this the
+  // cart treated every "Add to cart" from the details page as a new item.
+  @override
+  bool operator ==(Object other) => other is Product && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 
