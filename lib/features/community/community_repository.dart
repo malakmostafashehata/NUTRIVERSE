@@ -20,8 +20,24 @@ class CommunityRepository {
     return u;
   }
 
-  String get _name {
+  /// Real name from the user's profile document, with safe fallbacks.
+  Future<String> _displayName() async {
     final u = _user;
+    try {
+      final doc = await _db.doc('users/${u.uid}').get();
+      final m = doc.data() ?? {};
+      for (final k in const [
+        'name',
+        'fullName',
+        'full_name',
+        'displayName',
+        'username',
+        'userName',
+      ]) {
+        final v = m[k];
+        if (v is String && v.trim().isNotEmpty) return v.trim();
+      }
+    } catch (_) {}
     final n = u.displayName?.trim();
     if (n != null && n.isNotEmpty) return n;
     return u.email?.split('@').first ?? 'Member';
@@ -35,11 +51,12 @@ class CommunityRepository {
       .snapshots()
       .map((s) => s.docs.map(Post.fromDoc).toList());
 
-  Future<void> createPost(String text) {
+  Future<void> createPost(String text) async {
     final u = _user;
-    return _db.collection('posts').add({
+    final name = await _displayName();
+    await _db.collection('posts').add({
       'authorId': u.uid,
-      'authorName': _name,
+      'authorName': name,
       'text': text.trim(),
       'likeCount': 0,
       'commentCount': 0,
@@ -84,20 +101,21 @@ class CommunityRepository {
       .snapshots()
       .map((s) => s.docs.map(Comment.fromDoc).toList());
 
-  Future<void> addComment(String postId, String text) {
+  Future<void> addComment(String postId, String text) async {
     final u = _user;
+    final name = await _displayName();
     final post = _db.doc('posts/$postId');
     final batch = _db.batch();
 
     batch.set(post.collection('comments').doc(), {
       'authorId': u.uid,
-      'authorName': _name,
+      'authorName': name,
       'text': text.trim(),
       'createdAt': FieldValue.serverTimestamp(),
     });
     batch.update(post, {'commentCount': FieldValue.increment(1)});
 
-    return batch.commit();
+    await batch.commit();
   }
 
   // ---------------- Recipes & Articles ----------------
