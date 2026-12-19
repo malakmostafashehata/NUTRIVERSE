@@ -5,6 +5,10 @@ import 'package:flutter/foundation.dart';
 import '../data/products.dart';
 
 /// Firestore-persistent cart shared by all pages.
+///
+/// Firestore is the source of truth for product information.
+/// The cart stores product IDs and quantities, then loads the
+/// latest product data from Firestore.
 class CartStore extends ChangeNotifier {
   final Map<Product, int> items = {};
 
@@ -25,7 +29,6 @@ class CartStore extends ChangeNotifier {
   // ============================================================
 
   Future<void> _initializeCart() async {
-    // Give Firebase Auth a moment to restore the current session.
     await Future<void>.delayed(
       const Duration(milliseconds: 300),
     );
@@ -40,28 +43,31 @@ class CartStore extends ChangeNotifier {
   int get count {
     return items.values.fold(
       0,
-      (a, b) => a + b,
+      (total, quantity) => total + quantity,
     );
   }
 
   double get total {
     return items.entries.fold(
       0,
-      (a, e) => a + e.key.price * e.value,
+      (total, entry) =>
+          total + (entry.key.price * entry.value),
     );
   }
 
   int get calories {
     return items.entries.fold(
       0,
-      (a, e) => a + e.key.calories * e.value,
+      (total, entry) =>
+          total + (entry.key.calories * entry.value),
     );
   }
 
   int get protein {
     return items.entries.fold(
       0,
-      (a, e) => a + e.key.protein * e.value,
+      (total, entry) =>
+          total + (entry.key.protein * entry.value),
     );
   }
 
@@ -160,18 +166,20 @@ class CartStore extends ChangeNotifier {
             continue;
           }
 
-          final product = await _resolveProduct(
-            productId,
-            Map<String, dynamic>.from(rawItem),
-          );
+          // Always get the latest product information
+          // from Firestore.
+          final product =
+              await _getLatestProduct(productId);
 
           if (product == null) {
             debugPrint(
-              'CART: Product not found: $productId',
+              'CART: Product not found or unavailable: '
+              '$productId',
             );
             continue;
           }
 
+          // Respect the latest stock set by the admin.
           final safeQuantity =
               quantity > product.stock
                   ? product.stock
@@ -210,39 +218,53 @@ class CartStore extends ChangeNotifier {
   }
 
   // ============================================================
-  // FIND THE CURRENT PRODUCT DATA
+  // GET LATEST PRODUCT FROM FIRESTORE
   // ============================================================
 
-  /// The cart only remembers product ids and quantities. The price, stock and
-  /// photo always come from the shop's `products` collection, so the cart can
-  /// never disagree with the product pages. If the shop cannot be reached we
-  /// fall back to the built-in menu and then to what was saved with the line.
-  Future<Product?> _resolveProduct(
+  Future<Product?> _getLatestProduct(
     String productId,
-    Map<String, dynamic> saved,
   ) async {
     try {
-      final doc = await _firestore
+      final document = await _firestore
           .collection('products')
           .doc(productId)
           .get();
-      final data = doc.data();
-      if (doc.exists && data != null) {
-        if (data['isAvailable'] == false) return null;
-        return Product.fromMap(doc.id, data);
+
+      if (!document.exists) {
+        return null;
       }
+
+      final data = document.data();
+
+      if (data == null) {
+        return null;
+      }
+
+      // Do not keep products that the admin disabled.
+      if (data['isAvailable'] == false) {
+        return null;
+      }
+
+      return Product.fromMap(
+        document.id,
+        data,
+      );
+    } on FirebaseException catch (e) {
+      debugPrint(
+        'GET PRODUCT ERROR\n'
+        'Product: $productId\n'
+        'Code: ${e.code}\n'
+        'Message: ${e.message}',
+      );
+
+      return null;
     } catch (e) {
-      debugPrint('CART: could not read product $productId: $e');
-    }
+      debugPrint(
+        'GET PRODUCT ERROR: $e',
+      );
 
-    for (final p in products) {
-      if (p.id == productId) return p;
+      return null;
     }
-
-    if (saved['productName'] != null) {
-      return Product.fromMap(productId, saved);
-    }
-    return null;
   }
 
   // ============================================================
@@ -256,31 +278,35 @@ class CartStore extends ChangeNotifier {
       debugPrint(
         'SAVE CART ERROR: No signed-in user.',
       );
+
       return false;
     }
 
     try {
-      final cartItems = <Map<String, dynamic>>[
-        for (final entry in items.entries)
-          {
-            'productId': entry.key.id,
-            'productName': entry.key.name,
-            'price': entry.key.price,
-            'stock': entry.key.stock,
-            'categoryId': entry.key.categoryId,
-            'imageUrl': entry.key.imageUrl,
-            'calories': entry.key.calories,
-            'protein': entry.key.protein,
-            'carbs': entry.key.carbs,
-            'fats': entry.key.fats,
-            'quantity': entry.value,
-          },
-      ];
+      final cartItems =
+          <Map<String, dynamic>>[];
+
+      for (final entry in items.entries) {
+        cartItems.add({
+          'productId': entry.key.id,
+          'productName': entry.key.name,
+          'price': entry.key.price,
+          'stock': entry.key.stock,
+          'categoryId': entry.key.categoryId,
+          'imageUrl': entry.key.imageUrl,
+          'calories': entry.key.calories,
+          'protein': entry.key.protein,
+          'carbs': entry.key.carbs,
+          'fats': entry.key.fats,
+          'quantity': entry.value,
+        });
+      }
 
       await _cartDocument.set({
         'userId': user.uid,
         'items': cartItems,
-        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedAt':
+            FieldValue.serverTimestamp(),
       });
 
       debugPrint(
@@ -310,14 +336,20 @@ class CartStore extends ChangeNotifier {
   // ADD
   // ============================================================
 
-  bool add(Product p) {
-    final qty = items[p] ?? 0;
+  bool add(Product product) {
+    final currentQuantity =
+        items[product] ?? 0;
 
-    if (qty >= p.stock) {
+    if (product.stock <= 0) {
       return false;
     }
 
-    items[p] = qty + 1;
+    if (currentQuantity >= product.stock) {
+      return false;
+    }
+
+    items[product] =
+        currentQuantity + 1;
 
     notifyListeners();
 
@@ -330,15 +362,17 @@ class CartStore extends ChangeNotifier {
   // DECREASE
   // ============================================================
 
-  void decrease(Product p) {
-    final qty = items[p] ?? 0;
+  void decrease(Product product) {
+    final currentQuantity =
+        items[product] ?? 0;
 
-    if (qty <= 1) {
-      remove(p);
+    if (currentQuantity <= 1) {
+      remove(product);
       return;
     }
 
-    items[p] = qty - 1;
+    items[product] =
+        currentQuantity - 1;
 
     notifyListeners();
 
@@ -349,8 +383,8 @@ class CartStore extends ChangeNotifier {
   // REMOVE
   // ============================================================
 
-  void remove(Product p) {
-    items.remove(p);
+  void remove(Product product) {
+    items.remove(product);
 
     notifyListeners();
 
@@ -362,25 +396,71 @@ class CartStore extends ChangeNotifier {
   // ============================================================
 
   void restore(
-    Product p,
-    int qty,
+    Product product,
+    int quantity,
   ) {
-    if (qty <= 0) {
-      items.remove(p);
+    if (quantity <= 0) {
+      items.remove(product);
     } else {
       final safeQuantity =
-          qty > p.stock
-              ? p.stock
-              : qty;
+          quantity > product.stock
+              ? product.stock
+              : quantity;
 
       if (safeQuantity > 0) {
-        items[p] = safeQuantity;
+        items[product] =
+            safeQuantity;
       }
     }
 
     notifyListeners();
 
     _saveCart();
+  }
+
+  // ============================================================
+  // REFRESH PRODUCT DATA
+  // ============================================================
+
+  /// Refreshes the product information in the cart from Firestore
+  /// while keeping the user's quantities.
+  Future<void> refreshProducts() async {
+    if (!_loaded || items.isEmpty) {
+      return;
+    }
+
+    final currentItems =
+        Map<Product, int>.from(items);
+
+    final refreshedItems =
+        <Product, int>{};
+
+    for (final entry in currentItems.entries) {
+      final latestProduct =
+          await _getLatestProduct(
+        entry.key.id,
+      );
+
+      if (latestProduct == null) {
+        continue;
+      }
+
+      final safeQuantity =
+          entry.value > latestProduct.stock
+              ? latestProduct.stock
+              : entry.value;
+
+      if (safeQuantity > 0) {
+        refreshedItems[latestProduct] =
+            safeQuantity;
+      }
+    }
+
+    items
+      ..clear()
+      ..addAll(refreshedItems);
+
+    notifyListeners();
   }
 
   // ============================================================

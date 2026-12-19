@@ -1,288 +1,382 @@
-import 'package:flutter/material.dart' hide Text;
-import 'package:nutriverse/core/l10n.dart';
-import 'package:nutriverse/core/theme_toggle.dart';
-import 'package:nutriverse/state/favorites_store.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../data/products.dart';
-import '../../../state/cart_store.dart';
+import 'package:flutter/material.dart';
 
-class ProductDetailsPage extends StatelessWidget {
-  final Map<String, dynamic> product;
+import 'package:nutriverse/core/theme/app_colors.dart';
+import 'package:nutriverse/data/products.dart';
+import 'package:nutriverse/state/cart_store.dart';
 
-  const ProductDetailsPage({super.key, required this.product});
+class ProductDetailsPage extends StatefulWidget {
+  final Product product;
+
+  const ProductDetailsPage({
+    super.key,
+    required this.product,
+  });
+
+  @override
+  State<ProductDetailsPage> createState() => _ProductDetailsPageState();
+}
+
+class _ProductDetailsPageState extends State<ProductDetailsPage> {
+  int quantity = 1;
+
+  Product get product => widget.product;
+
+  void _increaseQuantity() {
+    if (quantity < product.stock) {
+      setState(() {
+        quantity++;
+      });
+    }
+  }
+
+  void _decreaseQuantity() {
+    if (quantity > 1) {
+      setState(() {
+        quantity--;
+      });
+    }
+  }
+
+  void _addToCart() {
+    if (product.stock <= 0) {
+      return;
+    }
+
+    // Use the shared global cart.
+    for (int i = 0; i < quantity; i++) {
+      cart.add(product);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final String name = product['name'] ?? '';
-    final String description = product['description'] ?? '';
-    final String imageUrl = product['imageUrl'] ?? '';
-
-    final double price = (product['price'] ?? 0).toDouble();
-
-    final int calories = (product['calories'] ?? 0).toInt();
-
-    final int protein = (product['protein'] ?? 0).toInt();
-
-    final int carbs = (product['carbs'] ?? 0).toInt();
-
-    final int fats = (product['fats'] ?? 0).toInt();
-
-    final int stock = (product['stock'] ?? 0).toInt();
-
-    final List ingredients = product['ingredients'] is List
-        ? product['ingredients']
-        : [];
-
-    final List tags = product['tags'] is List ? product['tags'] : [];
-
-    Product createProduct() {
-      return Product.fromMap(
-        (product['id'] ?? '').toString(),
-        {
-          ...product,
-          'name': name,
-          'price': price,
-          'imageUrl': imageUrl,
-          'description': description,
-          'stock': stock,
-        },
-      );
-    }
+    final double total = product.price * quantity;
 
     return Scaffold(
-      backgroundColor: AppColors.cream,
+      backgroundColor: Citrus.cream,
       appBar: AppBar(
-        actions: [ThemeToggleButton(), ListenableBuilder(listenable: favorites, builder: (context, _) { final favoriteProduct = createProduct(); final isFavorite = favorites.isFavorite(favoriteProduct); return IconButton(tooltip: isFavorite ? 'Remove from favourites' : 'Add to favourites', onPressed: () => favorites.toggle(favoriteProduct), icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border, color: AppColors.orange)); }),],
-        backgroundColor: AppColors.cream,
+        backgroundColor: Citrus.cream,
+        foregroundColor: Citrus.ink,
         elevation: 0,
-        foregroundColor: AppColors.forest,
         title: const Text(
           'Product Details',
           style: TextStyle(
-            color: AppColors.forest,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: double.infinity,
-              height: 300,
-              child: imageUrl.isNotEmpty
-                  ? Image.network(
-                      imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          color: AppColors.sage,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: AspectRatio(
+                  aspectRatio: 1.2,
+                  child: product.imageUrl.isNotEmpty
+                      ? Image.network(
+                          product.imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) {
+                            return Container(
+                              color: Citrus.lightGreen,
+                              child: const Icon(
+                                Icons.image_not_supported_outlined,
+                                size: 60,
+                                color: Citrus.forest,
+                              ),
+                            );
+                          },
+                        )
+                      : Container(
+                          color: Citrus.lightGreen,
                           child: const Icon(
                             Icons.restaurant,
-                            size: 80,
-                            color: AppColors.forest,
+                            size: 60,
+                            color: Citrus.forest,
                           ),
-                        );
-                      },
-                    )
-                  : Container(
-                      color: AppColors.sage,
-                      child: const Icon(
-                        Icons.restaurant,
-                        size: 80,
-                        color: AppColors.forest,
-                      ),
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                        ),
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              Text(
+                product.name,
+                style: const TextStyle(
+                  color: Citrus.ink,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              Text(
+                '${product.price.toStringAsFixed(0)} EGP',
+                style: const TextStyle(
+                  color: Citrus.forest,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              Row(
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          name,
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.forest,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        '${price.toStringAsFixed(0)} EGP',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.orange,
-                        ),
-                      ),
-                    ],
+                  Icon(
+                    product.stock > 0
+                        ? Icons.check_circle
+                        : Icons.cancel,
+                    size: 18,
+                    color: product.stock > 0
+                        ? Citrus.forest
+                        : Citrus.bloodOrange,
                   ),
-                  const SizedBox(height: 12),
-                  if (tags.isNotEmpty)
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: tags.map((tag) {
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.lightGreen,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            tag.toString(),
-                            style: const TextStyle(
-                              color: AppColors.forest,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'About this product',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.forest,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
+                  const SizedBox(width: 6),
                   Text(
-                    description,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      height: 1.5,
-                      color: AppColors.darkText,
-                    ),
-                  ),
-                  const SizedBox(height: 25),
-                  const Text(
-                    'Nutrition',
+                    product.stock > 0
+                        ? '${product.stock} available'
+                        : 'Out of stock',
                     style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.forest,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      _NutritionCard(
-                        title: 'Calories',
-                        value: '$calories',
-                        unit: 'kcal',
-                      ),
-                      const SizedBox(width: 10),
-                      _NutritionCard(
-                        title: 'Protein',
-                        value: '$protein',
-                        unit: 'g',
-                      ),
-                      const SizedBox(width: 10),
-                      _NutritionCard(
-                        title: 'Carbs',
-                        value: '$carbs',
-                        unit: 'g',
-                      ),
-                      const SizedBox(width: 10),
-                      _NutritionCard(title: 'Fats', value: '$fats', unit: 'g'),
-                    ],
-                  ),
-                  const SizedBox(height: 25),
-                  const Text(
-                    'Ingredients',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.forest,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: ingredients.map((ingredient) {
-                      return Chip(
-                        label: Text(ingredient.toString()),
-                        backgroundColor: AppColors.white,
-                        side: const BorderSide(color: AppColors.border),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 25),
-                  Row(
-                    children: [
-                      Icon(
-                        stock > 0 ? Icons.check_circle : Icons.cancel,
-                        color: stock > 0 ? AppColors.forest : AppColors.orange,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        stock > 0
-                            ? '$stock available'
-                            : 'Currently unavailable',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.darkText,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 30),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 55,
-                    child: ElevatedButton(
-                      onPressed: stock > 0
-                          ? () {
-                              final added = cart.add(createProduct());
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      added
-                                          ? '$name added to your cart'
-                                          : 'No more $name in stock',
-                                    ),
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
-                            }
-                          : null,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.forest,
-                        foregroundColor: AppColors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      child: const Text(
-                        'Add to Cart',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      color: product.stock > 0
+                          ? Citrus.forest
+                          : Citrus.bloodOrange,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
+
+              const SizedBox(height: 20),
+
+              if (product.description.isNotEmpty) ...[
+                const Text(
+                  'Description',
+                  style: TextStyle(
+                    color: Citrus.ink,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  product.description,
+                  style: const TextStyle(
+                    color: Citrus.secondaryText,
+                    fontSize: 15,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
+
+              const Text(
+                'Nutrition',
+                style: TextStyle(
+                  color: Citrus.ink,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              Row(
+                children: [
+                  Expanded(
+                    child: _NutritionCard(
+                      label: 'Calories',
+                      value: '${product.calories}',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _NutritionCard(
+                      label: 'Protein',
+                      value: '${product.protein}g',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _NutritionCard(
+                      label: 'Carbs',
+                      value: '${product.carbs}g',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _NutritionCard(
+                      label: 'Fats',
+                      value: '${product.fats}g',
+                    ),
+                  ),
+                ],
+              ),
+
+              if (product.ingredients.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                const Text(
+                  'Ingredients',
+                  style: TextStyle(
+                    color: Citrus.ink,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: product.ingredients.map((ingredient) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Citrus.lightGreen,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        ingredient,
+                        style: const TextStyle(
+                          color: Citrus.forest,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+
+              if (product.tags.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                const Text(
+                  'Tags',
+                  style: TextStyle(
+                    color: Citrus.ink,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: product.tags.map((tag) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Citrus.lightOrange,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        tag,
+                        style: const TextStyle(
+                          color: Citrus.bloodOrange,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+
+              const SizedBox(height: 28),
+
+              const Text(
+                'Quantity',
+                style: TextStyle(
+                  color: Citrus.ink,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              Row(
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Citrus.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Citrus.border,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: _decreaseQuantity,
+                          icon: const Icon(Icons.remove),
+                          color: Citrus.forest,
+                        ),
+                        Text(
+                          '$quantity',
+                          style: const TextStyle(
+                            color: Citrus.ink,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _increaseQuantity,
+                          icon: const Icon(Icons.add),
+                          color: Citrus.forest,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${total.toStringAsFixed(0)} EGP',
+                    style: const TextStyle(
+                      color: Citrus.forest,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 20),
+
+              SizedBox(
+                width: double.infinity,
+                height: 56,
+                child: ElevatedButton.icon(
+                  onPressed: product.stock > 0 ? _addToCart : null,
+                  icon: const Icon(Icons.shopping_cart_outlined),
+                  label: const Text(
+                    'Add to Cart',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Citrus.forest,
+                    foregroundColor: Citrus.white,
+                    disabledBackgroundColor: Citrus.border,
+                    disabledForegroundColor: Citrus.secondaryText,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 20),
+            ],
+          ),
         ),
       ),
     );
@@ -290,51 +384,49 @@ class ProductDetailsPage extends StatelessWidget {
 }
 
 class _NutritionCard extends StatelessWidget {
-  final String title;
+  final String label;
   final String value;
-  final String unit;
 
   const _NutritionCard({
-    required this.title,
+    required this.label,
     required this.value,
-    required this.unit,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 5),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: 14,
+      ),
+      decoration: BoxDecoration(
+        color: Citrus.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: Citrus.border,
         ),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.forest,
-              ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Citrus.forest,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
             ),
-            Text(
-              unit,
-              style: const TextStyle(
-                fontSize: 11,
-                color: AppColors.secondaryText,
-              ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Citrus.secondaryText,
+              fontSize: 11,
             ),
-            const SizedBox(height: 4),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11, color: AppColors.darkText),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
