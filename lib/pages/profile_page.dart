@@ -3685,18 +3685,6 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
                 onTap: _openLanguageSheet,
               ),
               ListTile(
-                leading: const Icon(Icons.notifications_active_outlined),
-                title: const Text(
-                  'Send a test notification',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text(
-                  'Check that reminders reach your phone',
-                  style: TextStyle(fontSize: 12),
-                ),
-                onTap: _sendTestNotification,
-              ),
-              ListTile(
                 leading: const Icon(Icons.straighten),
                 title: const Text(
                   'Units',
@@ -5257,33 +5245,6 @@ class _ProfileHubPageState extends State<ProfileHubPage> {
         ),
       ),
     );
-  }
-
-  /// Shows one notification right now, so you can see that notifications are
-  /// allowed on this phone. (Your real reminders are scheduled separately.)
-  Future<void> _sendTestNotification() async {
-    if (!_isPhone) {
-      _showToast(
-        'Phone notifications only work in the Android / iPhone app.',
-        isError: true,
-      );
-      return;
-    }
-    try {
-      final ok = await NotificationService.instance.requestPermission();
-      if (!ok) {
-        _showToast(
-          'Allow notifications in your phone settings to get reminders',
-          isError: true,
-        );
-        return;
-      }
-      await NotificationService.instance.showTest();
-      _showToast('Test notification sent');
-    } catch (e) {
-      debugPrint('Test notification failed: $e');
-      _showToast('Could not send the notification.', isError: true);
-    }
   }
 
   Future<void> _openDeleteAccountDialog() async {
