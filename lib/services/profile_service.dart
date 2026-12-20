@@ -150,7 +150,9 @@ class ProfileService {
       'days',
       'cart',
       'favorites',
-      'savedRecipes',
+      'savedArticles',
+      'savedPosts',
+      'savedRecipes', // old data, if any
     ];
     for (final name in subCollections) {
       await _deleteDocs((await col(name).get()).docs);

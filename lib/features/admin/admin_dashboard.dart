@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:nutriverse/core/theme/app_colors.dart';
+import 'package:nutriverse/features/admin/admin_articles_tab.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -11,7 +12,8 @@ class AdminDashboard extends StatefulWidget {
   State<AdminDashboard> createState() => _AdminDashboardState();
 }
 
-class _AdminDashboardState extends State<AdminDashboard> {
+class _AdminDashboardState extends State<AdminDashboard>
+    with SingleTickerProviderStateMixin {
   final FirebaseFirestore _firestore =
       FirebaseFirestore.instance;
 
@@ -21,10 +23,21 @@ class _AdminDashboardState extends State<AdminDashboard> {
   bool _checkingAdmin = true;
   bool _isAdmin = false;
 
+  late final TabController _tabs = TabController(length: 2, vsync: this);
+
   @override
   void initState() {
     super.initState();
+    _tabs.addListener(() {
+      if (!_tabs.indexIsChanging && mounted) setState(() {});
+    });
     _checkAdmin();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
   }
 
   Future<void> _checkAdmin() async {
@@ -1910,9 +1923,23 @@ class _AdminDashboardState extends State<AdminDashboard> {
             onPressed: _logout,
           ),
         ],
+        bottom: TabBar(
+          controller: _tabs,
+          indicatorColor: Citrus.tangerine,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          labelStyle: const TextStyle(fontWeight: FontWeight.w800),
+          tabs: const [
+            Tab(icon: Icon(Icons.restaurant_menu), text: 'Products'),
+            Tab(icon: Icon(Icons.article_outlined), text: 'Articles'),
+          ],
+        ),
       ),
 
-      body: StreamBuilder<
+      body: TabBarView(
+        controller: _tabs,
+        children: [
+      StreamBuilder<
           QuerySnapshot<
               Map<String, dynamic>>>(
         stream: _firestore
@@ -1982,9 +2009,13 @@ class _AdminDashboardState extends State<AdminDashboard> {
           );
         },
       ),
+      const AdminArticlesTab(),
+        ],
+      ),
 
-      floatingActionButton:
-          FloatingActionButton.extended(
+      floatingActionButton: _tabs.index == 1
+          ? null
+          : FloatingActionButton.extended(
         backgroundColor:
             Citrus.forest,
         foregroundColor:

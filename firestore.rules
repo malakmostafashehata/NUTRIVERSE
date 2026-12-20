@@ -96,12 +96,7 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // ---------- Content (seeded by admin / seed script) ----------
-    match /recipes/{recipeId} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-
+    // ---------- Content (published by the admin) ----------
     match /articles/{articleId} {
       allow read: if true;
       allow write: if isAdmin();

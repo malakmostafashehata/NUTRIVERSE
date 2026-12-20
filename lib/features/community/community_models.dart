@@ -2,8 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 DateTime _ts(dynamic v) => v is Timestamp ? v.toDate() : DateTime.now();
 int _int(dynamic v) => v is num ? v.toInt() : 0;
-List<String> _list(dynamic v) =>
-    v is List ? v.map((e) => '$e').toList() : const [];
 
 class Post {
   final String id, authorId, authorName, text;
@@ -58,41 +56,17 @@ class Comment {
   }
 }
 
-class Recipe {
-  final String id, title, description, imageUrl;
-  final int calories, protein, minutes;
-  final List<String> ingredients, steps;
-
-  const Recipe({
-    required this.id,
-    required this.title,
-    required this.description,
-    required this.imageUrl,
-    required this.calories,
-    required this.protein,
-    required this.minutes,
-    required this.ingredients,
-    required this.steps,
-  });
-
-  factory Recipe.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
-    final m = d.data() ?? {};
-    return Recipe(
-      id: d.id,
-      title: m['title'] ?? '',
-      description: m['description'] ?? '',
-      imageUrl: m['imageUrl'] ?? '',
-      calories: _int(m['calories']),
-      protein: _int(m['protein']),
-      minutes: _int(m['minutes']),
-      ingredients: _list(m['ingredients']),
-      steps: _list(m['steps']),
-    );
-  }
-}
+/// Categories an admin can choose for an article.
+const List<String> kArticleCategories = [
+  'Nutrition',
+  'Fitness',
+  'Recipes',
+  'Wellness',
+  'Mindset',
+];
 
 class Article {
-  final String id, title, summary, coverUrl, body;
+  final String id, title, summary, coverUrl, body, category, author;
   final int readMinutes;
   final DateTime publishedAt;
 
@@ -104,6 +78,8 @@ class Article {
     required this.body,
     required this.readMinutes,
     required this.publishedAt,
+    this.category = 'Nutrition',
+    this.author = 'NUTRIVERSE Team',
   });
 
   factory Article.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
@@ -116,6 +92,12 @@ class Article {
       body: m['body'] ?? '',
       readMinutes: _int(m['readMinutes']),
       publishedAt: _ts(m['publishedAt']),
+      category: (m['category'] as String?)?.trim().isNotEmpty == true
+          ? m['category']
+          : 'Nutrition',
+      author: (m['author'] as String?)?.trim().isNotEmpty == true
+          ? m['author']
+          : 'NUTRIVERSE Team',
     );
   }
 }

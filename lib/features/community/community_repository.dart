@@ -124,33 +124,63 @@ class CommunityRepository {
     await batch.commit();
   }
 
-  // ---------------- Recipes & Articles ----------------
-  Stream<List<Recipe>> recipes() => _db
-      .collection('recipes')
-      .orderBy('title')
-      .snapshots()
-      .map((s) => s.docs.map(Recipe.fromDoc).toList());
-
+  // ---------------- Articles ----------------
   Stream<List<Article>> articles() => _db
       .collection('articles')
       .orderBy('publishedAt', descending: true)
       .snapshots()
       .map((s) => s.docs.map(Article.fromDoc).toList());
 
-  // ---------------- Saved recipes ----------------
-  Stream<Set<String>> savedIds() {
+  // ---------------- Saved (bookmarks) ----------------
+  // Stored under the user: users/{uid}/savedArticles and users/{uid}/savedPosts
+
+  /// ids of every article the user saved.
+  Stream<Set<String>> savedArticleIds() {
     final id = uid;
     if (id == null) return Stream.value(<String>{});
     return _db
-        .collection('users/$id/savedRecipes')
+        .collection('users/$id/savedArticles')
         .snapshots()
         .map((s) => s.docs.map((d) => d.id).toSet());
   }
 
-  Future<void> toggleSave(String recipeId, {required bool saved}) {
-    final ref = _db.doc('users/${_user.uid}/savedRecipes/$recipeId');
+  /// Posts the user saved (newest first).
+  Stream<List<Post>> savedPosts() {
+    final id = uid;
+    if (id == null) return Stream.value(<Post>[]);
+    return _db.collection('users/$id/savedPosts').snapshots().asyncMap((s) async {
+      final ids = s.docs.map((d) => d.id).toList();
+      final posts = <Post>[];
+      // Firestore allows at most 30 ids per whereIn query.
+      for (var i = 0; i < ids.length; i += 30) {
+        final end = i + 30 > ids.length ? ids.length : i + 30;
+        final q = await _db
+            .collection('posts')
+            .where(FieldPath.documentId, whereIn: ids.sublist(i, end))
+            .get();
+        posts.addAll(q.docs.map(Post.fromDoc));
+      }
+      posts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return posts;
+    });
+  }
+
+  /// kind is 'articles' or 'posts'.
+  Stream<bool> isSaved(String kind, String itemId) {
+    final id = uid;
+    if (id == null) return Stream.value(false);
+    return _db
+        .doc('users/$id/saved${_cap(kind)}/$itemId')
+        .snapshots()
+        .map((s) => s.exists);
+  }
+
+  Future<void> toggleSave(String kind, String itemId, {required bool saved}) {
+    final ref = _db.doc('users/${_user.uid}/saved${_cap(kind)}/$itemId');
     return saved
         ? ref.delete()
         : ref.set({'savedAt': FieldValue.serverTimestamp()});
   }
+
+  String _cap(String kind) => kind[0].toUpperCase() + kind.substring(1);
 }

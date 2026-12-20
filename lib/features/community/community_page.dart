@@ -288,7 +288,7 @@ class CommunityPage extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
 
     return DefaultTabController(
-      length: 4,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
@@ -332,7 +332,6 @@ class CommunityPage extends StatelessWidget {
                       ),
                       tabs: const [
                         Tab(height: 44, text: 'Feed'),
-                        Tab(height: 44, text: 'Recipes'),
                         Tab(height: 44, text: 'Articles'),
                         Tab(height: 44, text: 'Saved'),
                       ],
@@ -349,7 +348,6 @@ class CommunityPage extends StatelessWidget {
             child: TabBarView(
               children: const [
                 _FeedTab(),
-                _RecipesTab(),
                 _ArticlesTab(),
                 _SavedTab(),
               ],
@@ -710,6 +708,8 @@ class _PostCard extends StatelessWidget {
                     builder: (_) => _CommentsSheet(postId: post.id),
                   ),
                 ),
+                const Spacer(),
+                _BookmarkButton(kind: 'posts', itemId: post.id),
               ],
             ),
           ],
@@ -931,36 +931,47 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   }
 }
 
-// ======================= Recipes =======================
+// ======================= Saved =======================
 
-class _RecipesTab extends StatefulWidget {
-  const _RecipesTab();
+/// Bookmark icon. Works for articles ('articles') and posts ('posts').
+class _BookmarkButton extends StatefulWidget {
+  const _BookmarkButton({required this.kind, required this.itemId});
+  final String kind;
+  final String itemId;
 
   @override
-  State<_RecipesTab> createState() => _RecipesTabState();
+  State<_BookmarkButton> createState() => _BookmarkButtonState();
 }
 
-class _RecipesTabState extends State<_RecipesTab>
-    with AutomaticKeepAliveClientMixin {
-  late final Stream<List<Recipe>> _recipes = _repo.recipes();
-  late final Stream<Set<String>> _saved = _repo.savedIds();
+class _BookmarkButtonState extends State<_BookmarkButton> {
+  late Stream<bool> _stream = _repo.isSaved(widget.kind, widget.itemId);
 
   @override
-  bool get wantKeepAlive => true;
+  void didUpdateWidget(covariant _BookmarkButton old) {
+    super.didUpdateWidget(old);
+    if (old.itemId != widget.itemId || old.kind != widget.kind) {
+      _stream = _repo.isSaved(widget.kind, widget.itemId);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
-    return StreamBuilder<Set<String>>(
-      stream: _saved,
-      builder: (context, saved) {
-        final ids = saved.data ?? <String>{};
-        return _StreamList<Recipe>(
-          stream: _recipes,
-          itemBuilder: (r) => _RecipeCard(recipe: r, saved: ids.contains(r.id)),
-          emptyIcon: Icons.menu_book_outlined,
-          emptyTitle: 'No recipes yet',
-          emptySubtitle: 'New recipes will appear here.',
+    return StreamBuilder<bool>(
+      stream: _stream,
+      initialData: false,
+      builder: (context, snap) {
+        final saved = snap.data == true;
+        return IconButton(
+          tooltip: saved ? 'Remove from saved' : 'Save',
+          visualDensity: VisualDensity.compact,
+          icon: Icon(
+            saved ? Icons.bookmark : Icons.bookmark_border,
+            color: saved ? Citrus.tangerine : null,
+          ),
+          onPressed: () => _run(
+            context,
+            () => _repo.toggleSave(widget.kind, widget.itemId, saved: saved),
+          ),
         );
       },
     );
@@ -976,8 +987,10 @@ class _SavedTab extends StatefulWidget {
 
 class _SavedTabState extends State<_SavedTab>
     with AutomaticKeepAliveClientMixin {
-  late final Stream<List<Recipe>> _recipes = _repo.recipes();
-  late final Stream<Set<String>> _saved = _repo.savedIds();
+  late final Stream<List<Article>> _articles = _repo.articles();
+  late final Stream<Set<String>> _savedIds = _repo.savedArticleIds();
+  late final Stream<List<Post>> _posts = _repo.savedPosts();
+  bool _showArticles = true;
 
   @override
   bool get wantKeepAlive => true;
@@ -985,296 +998,66 @@ class _SavedTabState extends State<_SavedTab>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+
     if (_repo.uid == null) {
       return const Center(
         child: _StateView(
           icon: Icons.lock_outline,
-          title: 'Sign in to save recipes',
-          subtitle: 'Your saved recipes will show up here.',
+          title: 'Sign in to save items',
+          subtitle: 'Your saved articles and posts will show up here.',
         ),
       );
     }
+
+    final switcher = Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+              value: true,
+              icon: Icon(Icons.article_outlined),
+              label: Text('Articles'),
+            ),
+            ButtonSegment(
+              value: false,
+              icon: Icon(Icons.forum_outlined),
+              label: Text('Posts'),
+            ),
+          ],
+          selected: {_showArticles},
+          onSelectionChanged: (v) => setState(() => _showArticles = v.first),
+        ),
+      ),
+    );
+
+    if (!_showArticles) {
+      return _StreamList<Post>(
+        stream: _posts,
+        header: switcher,
+        itemBuilder: (p) => _PostCard(post: p),
+        emptyIcon: Icons.bookmark_border,
+        emptyTitle: 'No saved posts yet',
+        emptySubtitle: 'Tap the bookmark on a post to keep it here.',
+      );
+    }
+
     return StreamBuilder<Set<String>>(
-      stream: _saved,
+      stream: _savedIds,
       builder: (context, saved) {
         final ids = saved.data ?? <String>{};
-        return _StreamList<Recipe>(
-          stream: _recipes,
-          transform: (all) => all.where((r) => ids.contains(r.id)).toList(),
-          itemBuilder: (r) => _RecipeCard(recipe: r, saved: true),
+        return _StreamList<Article>(
+          stream: _articles,
+          header: switcher,
+          transform: (all) => all.where((a) => ids.contains(a.id)).toList(),
+          itemBuilder: (a) => _ArticleTile(article: a),
           emptyIcon: Icons.bookmark_border,
-          emptyTitle: 'Nothing saved yet',
-          emptySubtitle: 'Tap the bookmark on a recipe to keep it here.',
+          emptyTitle: 'No saved articles yet',
+          emptySubtitle: 'Tap the bookmark on an article to keep it here.',
         );
       },
-    );
-  }
-}
-
-class _RecipeCard extends StatelessWidget {
-  const _RecipeCard({required this.recipe, required this.saved});
-  final Recipe recipe;
-  final bool saved;
-
-  Widget _pill(BuildContext context, IconData icon, String t) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 13),
-            const SizedBox(width: 4),
-            Text(
-              t,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurface.withAlpha(150);
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.only(bottom: 14),
-      child: InkWell(
-        onTap: () => showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          showDragHandle: true,
-          builder: (_) => _RecipeDetail(recipe: recipe),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 190,
-              width: double.infinity,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _img(recipe.imageUrl, h: 190, w: double.infinity),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, Colors.black87],
-                        stops: [0.4, 1],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 10,
-                    top: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Citrus.lemon,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${recipe.protein} g protein',
-                        style: const TextStyle(
-                          color: Citrus.ink,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: 6,
-                    top: 6,
-                    child: IconButton.filledTonal(
-                      tooltip: saved ? 'Remove from saved' : 'Save recipe',
-                      onPressed: () => _run(
-                        context,
-                        () => _repo.toggleSave(recipe.id, saved: saved),
-                      ),
-                      icon: Icon(
-                        saved ? Icons.bookmark : Icons.bookmark_border,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 14,
-                    right: 14,
-                    bottom: 12,
-                    child: Text(
-                      recipe.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w900,
-                        height: 1.15,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    recipe.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: muted, height: 1.35),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      _pill(
-                        context,
-                        Icons.local_fire_department_outlined,
-                        '${recipe.calories} kcal',
-                      ),
-                      if (recipe.minutes > 0)
-                        _pill(
-                          context,
-                          Icons.schedule,
-                          '${recipe.minutes} min',
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat(this.value, this.label);
-  final String value, label;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(fontSize: 11, color: cs.onSurface.withAlpha(150)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecipeDetail extends StatelessWidget {
-  const _RecipeDetail({required this.recipe});
-  final Recipe recipe;
-
-  @override
-  Widget build(BuildContext context) {
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.85,
-      maxChildSize: 0.95,
-      builder: (_, controller) => ListView(
-        controller: controller,
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-        children: [
-          _img(recipe.imageUrl, h: 200, w: double.infinity, radius: 20),
-          const SizedBox(height: 14),
-          Text(
-            recipe.title,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 6),
-          Text(recipe.description),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(child: _Stat('${recipe.calories}', 'kcal')),
-              const SizedBox(width: 10),
-              Expanded(child: _Stat('${recipe.protein} g', 'protein')),
-              if (recipe.minutes > 0) ...[
-                const SizedBox(width: 10),
-                Expanded(child: _Stat('${recipe.minutes}', 'min')),
-              ],
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Ingredients',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 6),
-          for (final i in recipe.ingredients)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('•  '),
-                  Expanded(child: Text(i)),
-                ],
-              ),
-            ),
-          const SizedBox(height: 18),
-          const Text(
-            'Steps',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 6),
-          for (final (n, s) in recipe.steps.indexed)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  CircleAvatar(
-                    radius: 12,
-                    backgroundColor: Citrus.tangerine,
-                    child: Text(
-                      '${n + 1}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Citrus.ink,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(s)),
-                ],
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -1291,6 +1074,7 @@ class _ArticlesTab extends StatefulWidget {
 class _ArticlesTabState extends State<_ArticlesTab>
     with AutomaticKeepAliveClientMixin {
   late final Stream<List<Article>> _stream = _repo.articles();
+  String _category = 'All';
 
   @override
   bool get wantKeepAlive => true;
@@ -1302,8 +1086,35 @@ class _ArticlesTabState extends State<_ArticlesTab>
       stream: _stream,
       itemBuilder: (a) => _ArticleTile(article: a),
       emptyIcon: Icons.article_outlined,
-      emptyTitle: 'No articles yet',
-      emptySubtitle: 'Nutrition articles will appear here.',
+      emptyTitle: 'No articles here yet',
+      emptySubtitle: 'New nutrition articles will appear here.',
+      header: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final c in ['All', ...kArticleCategories])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(c),
+                    selected: _category == c,
+                    selectedColor: Citrus.tangerine,
+                    labelStyle: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: _category == c ? Citrus.ink : null,
+                    ),
+                    onSelected: (_) => setState(() => _category = c),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      transform: (items) => _category == 'All'
+          ? items
+          : items.where((a) => a.category == _category).toList(),
     );
   }
 }
@@ -1335,6 +1146,16 @@ class _ArticleTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
+                      article.category.toUpperCase(),
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: Citrus.tangerine,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
                       article.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -1365,6 +1186,7 @@ class _ArticleTile extends StatelessWidget {
                   ],
                 ),
               ),
+              _BookmarkButton(kind: 'articles', itemId: article.id),
             ],
           ),
         ),
@@ -1379,16 +1201,46 @@ class ArticlePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurface.withAlpha(150);
+
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(
+        actions: [
+          if (article.id != 'preview')
+            _BookmarkButton(kind: 'articles', itemId: article.id),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 540),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
             children: [
-              _img(article.coverUrl, h: 200, w: double.infinity, radius: 20),
+              if (article.coverUrl.isNotEmpty)
+                _img(article.coverUrl, h: 210, w: double.infinity, radius: 20),
               const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Citrus.tangerine.withAlpha(60),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    article.category.toUpperCase(),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
               Text(
                 article.title,
                 style: const TextStyle(
@@ -1397,20 +1249,101 @@ class ArticlePage extends StatelessWidget {
                   height: 1.15,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               Text(
-                '${article.readMinutes} min read  •  '
+                'By ${article.author}  •  ${article.readMinutes} min read  •  '
                 '${timeAgo(article.publishedAt)}',
+                style: TextStyle(fontSize: 12, color: muted),
               ),
-              const SizedBox(height: 16),
-              Text(
-                article.body,
-                style: const TextStyle(fontSize: 16, height: 1.6),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Divider(height: 1),
               ),
+              _ArticleBody(text: article.body),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Renders the article text. Supports "## heading", "- bullet" lines and
+/// paragraphs separated by blank lines.
+class _ArticleBody extends StatelessWidget {
+  const _ArticleBody({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+    final paragraph = <String>[];
+
+    void flushParagraph() {
+      if (paragraph.isEmpty) return;
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Text(
+            paragraph.join(' '),
+            style: const TextStyle(fontSize: 16, height: 1.65),
+          ),
+        ),
+      );
+      paragraph.clear();
+    }
+
+    for (final raw in text.replaceAll('\r\n', '\n').split('\n')) {
+      final line = raw.trim();
+
+      if (line.isEmpty) {
+        flushParagraph();
+      } else if (line.startsWith('## ')) {
+        flushParagraph();
+        children.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 8),
+            child: Text(
+              line.substring(3).trim(),
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                height: 1.25,
+              ),
+            ),
+          ),
+        );
+      } else if (line.startsWith('- ')) {
+        flushParagraph();
+        children.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, left: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 9, right: 10),
+                  child: Icon(Icons.circle, size: 6, color: Citrus.tangerine),
+                ),
+                Expanded(
+                  child: Text(
+                    line.substring(2).trim(),
+                    style: const TextStyle(fontSize: 16, height: 1.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      } else {
+        paragraph.add(line);
+      }
+    }
+    flushParagraph();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     );
   }
 }
